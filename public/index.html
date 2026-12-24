@@ -288,6 +288,85 @@
       animation: none;
       transform: translateY(-3px) scale(1.02);
     }
+
+    /* === ANIME BATTLE CUT-IN SCENE === */
+    @keyframes speedLinesSpin {
+      0% { transform: translate(-50%, -50%) scale(1.1) rotate(0deg); }
+      100% { transform: translate(-50%, -50%) scale(1.4) rotate(24deg); }
+    }
+    .anime-speedlines {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 220vmax; height: 220vmax;
+      background: repeating-conic-gradient(
+        from 0deg,
+        rgba(255,255,255,0.14) 0deg 2.2deg,
+        transparent 2.2deg 9deg
+      );
+      opacity: 0.7;
+      animation: speedLinesSpin 2.8s linear forwards;
+      pointer-events: none;
+    }
+    @keyframes cutinBandIn {
+      0% { transform: translateX(-115%) skewX(-16deg); opacity: 0; }
+      14% { transform: translateX(0%) skewX(-10deg); opacity: 1; }
+      82% { transform: translateX(0%) skewX(-10deg); opacity: 1; }
+      100% { transform: translateX(115%) skewX(-16deg); opacity: 0; }
+    }
+    @keyframes cutinBandRight {
+      0% { transform: translateX(115%) skewX(-16deg); opacity: 0; }
+      14% { transform: translateX(0%) skewX(-10deg); opacity: 1; }
+      82% { transform: translateX(0%) skewX(-10deg); opacity: 1; }
+      100% { transform: translateX(-115%) skewX(-16deg); opacity: 0; }
+    }
+    @keyframes portraitPan {
+      0% { transform: scale(1.22) translateX(-4%); filter: contrast(1.15) saturate(1.2); }
+      100% { transform: scale(1.06) translateX(4%); filter: contrast(1.2) saturate(1.25); }
+    }
+    @keyframes slashBeam {
+      0% { transform: translate(-50%, -50%) rotate(-16deg) scaleX(0); opacity: 1; }
+      20% { transform: translate(-50%, -50%) rotate(-16deg) scaleX(1.3); opacity: 1; }
+      65% { transform: translate(-50%, -50%) rotate(-16deg) scaleX(1.4); opacity: 0.6; }
+      100% { transform: translate(-50%, -50%) rotate(-16deg) scaleX(1.4); opacity: 0; }
+    }
+    .anime-band-left { animation: cutinBandIn 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .anime-band-right { animation: cutinBandRight 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .anime-portrait-pan { animation: portraitPan 2.8s ease-out forwards; }
+    .anime-slash-beam {
+      position: absolute; left: 50%; top: 50%;
+      width: 140vw; height: 10px;
+      background: linear-gradient(90deg, transparent, #fff, var(--accent, #ef4444), #fff, transparent);
+      box-shadow: 0 0 28px 8px var(--accent, #ef4444);
+      animation: slashBeam 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.12s forwards;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 30;
+    }
+    .anime-kanji {
+      text-shadow: 0 0 22px var(--accent, #ef4444), 4px 4px 0 rgba(0,0,0,0.85);
+    }
+
+    /* === BEAT 1: JAPANESE ANIME EYE CLOSE-UP CUT-IN === */
+    @keyframes animeEyeCutIn {
+      0% { transform: translateY(-50%) translateX(-110%) skewY(-6deg); opacity: 0; }
+      16% { transform: translateY(-50%) translateX(0%) skewY(-4deg); opacity: 1; }
+      72% { transform: translateY(-50%) translateX(0%) skewY(-4deg); opacity: 1; }
+      100% { transform: translateY(-50%) translateX(115%) skewY(-6deg); opacity: 0; }
+    }
+    @keyframes animeEyeZoom {
+      0% { transform: scale(2.15) translateX(-4%); }
+      100% { transform: scale(2.45) translateX(3%); }
+    }
+    @keyframes animeOverlayLife {
+      0% { opacity: 0; }
+      6% { opacity: 1; }
+      88% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    .anime-eye-strip-active { animation: animeEyeCutIn 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .anime-eye-img-zoom { animation: animeEyeZoom 1.05s ease-out forwards; }
+    .finisher-anime-live { animation: animeOverlayLife 3.45s ease-in-out forwards; }
+    .finisher-anime-live-final { animation: animeOverlayLife 3.85s ease-in-out forwards; }
   </style>
 </head>
 <body class="flex flex-col min-h-screen text-slate-100 select-none">
@@ -351,27 +430,57 @@
     </div>
   </div>
 
-  <!-- CINEMATIC FINISHER CUT-IN OVERLAY -->
-  <div id="finisherOverlay" class="hidden pointer-events-none fixed inset-0 z-[60] flex flex-col items-center justify-center overflow-hidden bg-black/75 backdrop-blur-sm">
-    <div id="finisherFlash" class="pointer-events-none absolute inset-0 bg-white opacity-0"></div>
-    <div id="finisherTopTag" class="relative z-10 mb-5 px-5 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-widest border shadow-xl"></div>
-    <div class="relative z-10 w-full max-w-4xl px-4 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8">
-      <div id="finisherLeftCard" class="w-full sm:w-64 p-5 rounded-2xl border-2 text-center shadow-2xl">
-        <div id="finisherAttackerLabel" class="text-[11px] font-bold uppercase tracking-wider opacity-80 mb-1">ผู้ปิดฉาก</div>
-        <div id="finisherAttackerName" class="text-xl sm:text-2xl font-black text-white truncate"></div>
-        <div id="finisherAttackerBadge" class="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold"></div>
+  <!-- JAPANESE ANIME ULTIMATE FINISHER CUT-IN OVERLAY -->
+  <div id="finisherOverlay" class="hidden pointer-events-none fixed inset-0 z-[60] flex flex-col items-center justify-center overflow-hidden bg-slate-950/92 backdrop-blur-sm">
+    <div id="finisherSpeedlines" class="anime-speedlines"></div>
+    <div id="finisherFlash" class="pointer-events-none absolute inset-0 bg-white opacity-0 z-50"></div>
+    <div id="finisherSlashSlot" class="pointer-events-none absolute inset-0 z-40"></div>
+
+    <!-- BEAT 1: ANIME EYE CLOSE-UP CUT-IN -->
+    <div id="finisherEyeCutin" class="hidden absolute top-1/2 inset-x-0 h-36 sm:h-44 overflow-hidden border-y-4 z-40 shadow-2xl bg-black">
+      <img id="finisherEyeImg" src="/assets/assassin.jpg" alt="Anime Eye" class="anime-eye-img-zoom w-full h-full object-cover" style="object-position: 50% 26%;" />
+      <div class="absolute inset-0 bg-gradient-to-r from-black/90 via-transparent to-black/70"></div>
+      <div class="absolute inset-y-0 left-6 sm:left-14 flex flex-col justify-center">
+        <div id="finisherEyeKanji" class="anime-kanji text-3xl sm:text-5xl font-black italic text-white leading-none">暗殺!!</div>
+        <div id="finisherEyeSub" class="text-xs sm:text-sm font-black uppercase tracking-[0.25em] text-amber-300 mt-1">ASSASSINATION</div>
+      </div>
+    </div>
+
+    <!-- BEAT 2 & 3: DUAL BATTLE STRIPS -->
+    <div id="finisherBattleStage" class="hidden relative z-30 w-full max-w-5xl px-3 flex flex-col gap-3">
+      <div id="finisherTopTag" class="mx-auto mb-1 px-6 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-[0.2em] border-2 bg-black/85 shadow-2xl"></div>
+
+      <!-- ATTACKER STRIP -->
+      <div id="finisherLeftCard" class="relative h-32 sm:h-40 w-full overflow-hidden rounded-xl border-y-4 shadow-2xl bg-slate-900">
+        <img id="finisherAttackerImg" src="/assets/assassin.jpg" alt="Attacker" class="anime-portrait-pan absolute inset-y-0 right-0 w-3/5 sm:w-1/2 h-full object-cover object-top opacity-95" />
+        <div id="finisherAttackerGrad" class="absolute inset-0 bg-gradient-to-r from-black via-black/85 to-transparent"></div>
+        <div class="relative z-10 h-full px-5 sm:px-8 flex flex-col justify-center">
+          <div id="finisherAttackerLabel" class="text-[11px] sm:text-xs font-black uppercase tracking-widest opacity-90">ผู้ปิดฉาก</div>
+          <div id="finisherAttackerName" class="text-2xl sm:text-4xl font-black italic text-white drop-shadow-lg truncate"></div>
+          <div class="flex items-center gap-2 mt-1.5">
+            <span id="finisherAttackerBadge" class="inline-flex items-center px-2.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[11px] sm:text-xs font-black uppercase"></span>
+            <span id="finisherMethod" class="text-xs sm:text-sm font-bold text-white/90"></span>
+          </div>
+        </div>
       </div>
 
-      <div id="finisherVs" class="flex flex-col items-center justify-center shrink-0">
-        <div id="finisherVsText" class="text-4xl sm:text-6xl font-black italic tracking-tighter drop-shadow-2xl">KO!</div>
-        <div id="finisherMethod" class="mt-1 px-3 py-1 rounded-lg bg-black/75 border border-white/20 text-xs sm:text-sm font-bold text-amber-200 whitespace-nowrap"></div>
+      <!-- CENTER ANIME VERDICT -->
+      <div id="finisherVs" class="relative z-40 -my-6 sm:-my-8 flex items-center justify-center">
+        <div id="finisherVsText" class="anime-kanji text-5xl sm:text-7xl font-black italic tracking-tighter text-white leading-none">KO!</div>
       </div>
 
-      <div id="finisherRightCard" class="relative w-full sm:w-64 p-5 rounded-2xl border-2 text-center shadow-2xl overflow-visible">
-        <div id="finisherFxLayer" class="pointer-events-none absolute inset-0 z-20 overflow-visible"></div>
-        <div class="text-[11px] font-bold uppercase tracking-wider text-red-300/90 mb-1">ถูกกำจัดออกจากเกม</div>
-        <div id="finisherVictimName" class="text-xl sm:text-2xl font-black text-slate-200 line-through truncate"></div>
-        <div id="finisherVictimCard" class="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-500/20 border border-red-400/40 text-red-200 text-xs font-bold"></div>
+      <!-- VICTIM STRIP -->
+      <div id="finisherRightCard" class="relative h-28 sm:h-36 w-full overflow-visible rounded-xl border-y-4 border-red-500 shadow-2xl bg-slate-950">
+        <div id="finisherFxLayer" class="pointer-events-none absolute inset-0 z-30 overflow-visible"></div>
+        <div class="absolute inset-0 overflow-hidden rounded-lg">
+          <img id="finisherVictimImg" src="/assets/duke.jpg" alt="Victim" class="absolute inset-y-0 left-0 w-3/5 sm:w-1/2 h-full object-cover object-top grayscale brightness-50 contrast-125" />
+          <div class="absolute inset-0 bg-gradient-to-l from-red-950/95 via-black/80 to-transparent"></div>
+        </div>
+        <div class="relative z-10 h-full px-5 sm:px-8 flex flex-col justify-center items-end text-right">
+          <div class="text-[11px] font-black uppercase tracking-widest text-red-400">ถูกกำจัดออกจากเกม</div>
+          <div id="finisherVictimName" class="text-2xl sm:text-4xl font-black italic text-slate-200 line-through drop-shadow-lg truncate"></div>
+          <div id="finisherVictimCard" class="mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded bg-red-600/80 border border-red-300/60 text-white text-xs font-bold"></div>
+        </div>
       </div>
     </div>
   </div>

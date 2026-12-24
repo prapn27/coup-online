@@ -103,6 +103,7 @@ const SFX = (() => {
       else if (name === 'win') { tone(523, 0.16, 'triangle', 0.25); tone(659, 0.16, 'triangle', 0.25, 0.12); tone(784, 0.22, 'triangle', 0.26, 0.24); tone(1046, 0.4, 'triangle', 0.28, 0.38); }
       else if (name === 'turn') { tone(587, 0.12, 'triangle', 0.25, 0); tone(880, 0.22, 'triangle', 0.26, 0.09); }
       else if (name === 'alert') { tone(520, 0.11, 'sawtooth', 0.18, 0); tone(698, 0.15, 'sawtooth', 0.2, 0.09); }
+      else if (name === 'eye') { tone(784, 0.08, 'sawtooth', 0.2, 0); tone(1174, 0.16, 'triangle', 0.26, 0.05); }
       else if (name === 'finisher') { tone(160, 0.22, 'sawtooth', 0.26, 0); tone(120, 0.35, 'sawtooth', 0.28, 0.12); tone(440, 0.18, 'square', 0.16, 0.22); tone(660, 0.32, 'triangle', 0.26, 0.32); }
     }
   };
@@ -152,83 +153,123 @@ function showTurnPopup(title, subtitle, mode = 'turn') {
 }
 
 let finisherTimer = null;
+let finisherBeatTimer = null;
+const CUTIN_THEME = {
+  assassin:   { color: '#ef4444', border: 'border-red-500',     kanji: '暗殺!!', sub: 'ASSASSINATION', label: '暗殺 • ASSASSINATION', img: '/assets/assassin.jpg',   eyeY: '26%', grad: 'from-black via-red-950/80 to-transparent' },
+  coup:       { color: '#facc15', border: 'border-amber-400',   kanji: '粛清!!', sub: 'COUP D’ÉTAT',   label: '粛清 • COUP D’ÉTAT',   img: '/assets/duke.jpg',       eyeY: '28%', grad: 'from-black via-amber-950/75 to-transparent' },
+  duke:       { color: '#a855f7', border: 'border-purple-400',  kanji: '課税!!', sub: 'ROYAL DECREE',  label: '課税 • ROYAL DECREE',  img: '/assets/duke.jpg',       eyeY: '28%', grad: 'from-black via-purple-950/80 to-transparent' },
+  captain:    { color: '#38bdf8', border: 'border-sky-400',     kanji: '強奪!!', sub: 'PLUNDER',       label: '強奪 • PLUNDER',       img: '/assets/captain.jpg',    eyeY: '23%', grad: 'from-black via-sky-950/80 to-transparent' },
+  ambassador: { color: '#34d399', border: 'border-emerald-400', kanji: '外交!!', sub: 'EXCHANGE',      label: '外交 • EXCHANGE',      img: '/assets/ambassador.jpg', eyeY: '26%', grad: 'from-black via-emerald-950/80 to-transparent' },
+  contessa:   { color: '#fb7185', border: 'border-rose-400',    kanji: '反撃!!', sub: 'COUNTER',       label: '反撃 • COUNTER',       img: '/assets/contessa.jpg',   eyeY: '36%', grad: 'from-black via-rose-950/80 to-transparent' },
+  challenge:  { color: '#f87171', border: 'border-red-400',     kanji: '看破!!', sub: 'BUSTED!',       label: '看破 • BUSTED!',       img: '/assets/ambassador.jpg', eyeY: '26%', grad: 'from-black via-red-950/85 to-transparent' }
+};
+
 function showFinisherOverlay(data) {
   const overlay = document.getElementById('finisherOverlay');
+  const eyeCutin = document.getElementById('finisherEyeCutin');
+  const eyeImg = document.getElementById('finisherEyeImg');
+  const eyeKanji = document.getElementById('finisherEyeKanji');
+  const eyeSub = document.getElementById('finisherEyeSub');
+  const battleStage = document.getElementById('finisherBattleStage');
   const flash = document.getElementById('finisherFlash');
+  const slashSlot = document.getElementById('finisherSlashSlot');
   const topTag = document.getElementById('finisherTopTag');
   const leftCard = document.getElementById('finisherLeftCard');
   const rightCard = document.getElementById('finisherRightCard');
   const vs = document.getElementById('finisherVs');
   const vsText = document.getElementById('finisherVsText');
-  const attackerLabel = document.getElementById('finisherAttackerLabel');
-  const attackerName = document.getElementById('finisherAttackerName');
-  const attackerBadge = document.getElementById('finisherAttackerBadge');
-  const method = document.getElementById('finisherMethod');
-  const victimName = document.getElementById('finisherVictimName');
-  const victimCard = document.getElementById('finisherVictimCard');
+  const attImg = document.getElementById('finisherAttackerImg');
+  const attGrad = document.getElementById('finisherAttackerGrad');
+  const vicImg = document.getElementById('finisherVictimImg');
+  const fxLayer = document.getElementById('finisherFxLayer');
   if (!overlay) return;
 
+  const fxType = data.effectType || 'coup';
+  const theme = CUTIN_THEME[fxType] || CUTIN_THEME.coup;
   const isFinal = Boolean(data.isFinalDuel);
-  const dur = isFinal ? 3200 : 2550;
+  const totalDur = isFinal ? 3850 : 3450;
 
-  SFX.play(isFinal ? 'win' : 'finisher');
-  if (isFinal && window.confetti) {
-    confetti({ particleCount: 110, spread: 85, origin: { y: 0.55 } });
+  clearTimeout(finisherTimer);
+  clearTimeout(finisherBeatTimer);
+
+  overlay.style.setProperty('--accent', isFinal ? '#facc15' : theme.color);
+
+  // BEAT 1: Japanese Anime Eye Close-Up Cut-In!
+  SFX.play('eye');
+  if (eyeImg) {
+    eyeImg.src = theme.img;
+    eyeImg.style.objectPosition = `50% ${theme.eyeY || '26%'}`;
+  }
+  if (eyeKanji) eyeKanji.textContent = isFinal ? '決着!!' : theme.kanji;
+  if (eyeSub) eyeSub.textContent = isFinal ? 'FINAL SHOWDOWN' : theme.sub;
+  if (eyeCutin) {
+    eyeCutin.className = `absolute top-1/2 inset-x-0 h-36 sm:h-44 overflow-hidden border-y-4 z-40 shadow-2xl bg-black ${isFinal ? 'border-amber-400' : theme.border}`;
   }
 
-  topTag.textContent = isFinal ? 'FINAL SHOWDOWN • ผู้ชนะคนสุดท้าย!' : 'ELIMINATED • ปิดฉาก!';
-  topTag.className = isFinal
-    ? 'relative z-10 mb-5 px-5 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-widest bg-amber-500/25 border border-amber-300 text-amber-200 shadow-xl'
-    : 'relative z-10 mb-5 px-5 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-widest bg-red-600/25 border border-red-400 text-red-200 shadow-xl';
-
-  leftCard.className = `w-full sm:w-64 p-5 rounded-2xl border-2 text-center shadow-2xl ${
-    isFinal ? 'bg-gradient-to-br from-amber-950/95 to-yellow-900/80 border-amber-400' : 'bg-gradient-to-br from-slate-900/95 to-amber-950/75 border-amber-400/80'
-  }`;
-  rightCard.className = 'w-full sm:w-64 p-5 rounded-2xl border-2 text-center shadow-2xl bg-gradient-to-br from-red-950/95 to-slate-950/90 border-red-500/80';
-
-  attackerLabel.textContent = isFinal ? '👑 ผู้คว้าชัยชนะ' : 'ผู้ปิดฉาก';
-  attackerLabel.className = isFinal ? 'text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1' : 'text-[11px] font-bold uppercase tracking-wider text-amber-200/80 mb-1';
-  attackerName.textContent = data.attackerName || '-';
-  attackerBadge.textContent = isFinal ? 'ครองราชสำนัก!' : 'กำจัดสำเร็จ';
-  attackerBadge.className = isFinal
-    ? 'mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black'
-    : 'mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/50 text-amber-200 text-xs font-bold';
-
-  vsText.textContent = isFinal ? 'WIN!' : 'KO!';
-  vsText.className = isFinal
-    ? 'text-5xl sm:text-7xl font-black italic tracking-tighter text-amber-300 drop-shadow-2xl'
-    : 'text-4xl sm:text-6xl font-black italic tracking-tighter text-red-500 drop-shadow-2xl';
-  method.textContent = data.method || 'ปิดฉาก';
-
-  victimName.textContent = data.victimName || '-';
-  victimCard.textContent = `เสียใบสุดท้าย: ${data.cardRoleTh || '-'}`;
-
-  // Restart animations
-  overlay.classList.remove('hidden', 'finisher-show', 'finisher-show-final');
+  if (battleStage) battleStage.classList.add('hidden');
+  if (slashSlot) slashSlot.innerHTML = '';
+  if (fxLayer) fxLayer.innerHTML = '';
+  overlay.classList.remove('hidden', 'finisher-show', 'finisher-show-final', 'finisher-anime-live', 'finisher-anime-live-final');
   flash.classList.remove('finisher-flash');
-  leftCard.classList.remove('finisher-left', 'finisher-left-final');
-  rightCard.classList.remove('finisher-right', 'finisher-right-final');
-  vs.classList.remove('finisher-vs', 'finisher-vs-final');
   document.body.classList.remove('body-shake');
   void overlay.offsetWidth;
 
-  overlay.classList.add(isFinal ? 'finisher-show-final' : 'finisher-show');
-  flash.classList.add('finisher-flash');
-  leftCard.classList.add(isFinal ? 'finisher-left-final' : 'finisher-left');
-  rightCard.classList.add(isFinal ? 'finisher-right-final' : 'finisher-right');
-  vs.classList.add(isFinal ? 'finisher-vs-final' : 'finisher-vs');
-  document.body.classList.add('body-shake');
+  overlay.classList.add(isFinal ? 'finisher-anime-live-final' : 'finisher-anime-live');
+  if (eyeCutin) eyeCutin.classList.add('anime-eye-strip-active');
 
-  // Spawn role-specific themed FX around the victim card!
-  spawnRoleFinisherFx(data.effectType || 'coup');
+  // BEAT 2 & 3: Dual Anime Battle Strips + Slash Beam + Role Props
+  finisherBeatTimer = setTimeout(() => {
+    if (eyeCutin) eyeCutin.classList.add('hidden');
 
-  clearTimeout(finisherTimer);
+    SFX.play(isFinal ? 'win' : 'finisher');
+    if ((isFinal || fxType === 'coup') && window.confetti) {
+      confetti({ particleCount: isFinal ? 130 : 85, spread: 88, origin: { y: 0.55 } });
+    }
+
+    topTag.textContent = isFinal ? '決着 • FINAL SHOWDOWN!' : theme.label;
+    topTag.className = `mx-auto mb-1 px-6 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-[0.2em] border-2 bg-black/85 shadow-2xl ${isFinal ? 'border-amber-300 text-amber-200' : theme.border + ' text-white'}`;
+
+    leftCard.className = `relative h-32 sm:h-40 w-full overflow-hidden rounded-xl border-y-4 shadow-2xl bg-slate-900 ${isFinal ? 'border-amber-400' : theme.border}`;
+    attImg.src = theme.img;
+    attGrad.className = `absolute inset-0 bg-gradient-to-r ${theme.grad}`;
+    vicImg.src = (ROLES[data.cardRole] && ROLES[data.cardRole].img) ? ROLES[data.cardRole].img : '/assets/duke.jpg';
+
+    document.getElementById('finisherAttackerLabel').textContent = isFinal ? '👑 ผู้คว้าชัยชนะสูงสุด' : 'ผู้ปิดฉาก';
+    document.getElementById('finisherAttackerName').textContent = data.attackerName || '-';
+    document.getElementById('finisherAttackerBadge').textContent = isFinal ? 'ครองราชสำนัก!' : 'FINISH!';
+    document.getElementById('finisherMethod').textContent = data.method || 'ปิดฉาก';
+
+    vsText.textContent = isFinal ? 'WIN!' : (fxType === 'challenge' ? 'BUSTED!' : 'KO!');
+    document.getElementById('finisherVictimName').textContent = data.victimName || '-';
+    document.getElementById('finisherVictimCard').textContent = `เสียใบสุดท้าย: ${data.cardRoleTh || '-'}`;
+
+    if (battleStage) battleStage.classList.remove('hidden');
+    leftCard.classList.remove('anime-band-left', 'finisher-left', 'finisher-left-final');
+    rightCard.classList.remove('anime-band-right', 'finisher-right', 'finisher-right-final');
+    vs.classList.remove('finisher-vs', 'finisher-vs-final');
+    void overlay.offsetWidth;
+
+    leftCard.classList.add('anime-band-left');
+    rightCard.classList.add('anime-band-right');
+    vs.classList.add(isFinal ? 'finisher-vs-final' : 'finisher-vs');
+    flash.classList.add('finisher-flash');
+    document.body.classList.add('body-shake');
+
+    if (slashSlot) {
+      const beam = document.createElement('div');
+      beam.className = 'anime-slash-beam';
+      slashSlot.appendChild(beam);
+    }
+
+    spawnRoleFinisherFx(fxType);
+  }, 900);
+
   finisherTimer = setTimeout(() => {
     overlay.classList.add('hidden');
     document.body.classList.remove('body-shake');
-    const fx = document.getElementById('finisherFxLayer');
-    if (fx) fx.innerHTML = '';
-  }, dur);
+    if (fxLayer) fxLayer.innerHTML = '';
+    if (slashSlot) slashSlot.innerHTML = '';
+  }, totalDur);
 }
 
 function spawnRoleFinisherFx(type) {
