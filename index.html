@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COUP Online — บอร์ดเกมรัฐประหารออนไลน์</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: 'Inter', 'Sarabun', 'Sukhumvit Set', 'Thonburi', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #1c1934 0%, #0d101b 45%, #07080e 100%);
+      color: #f1f5f9;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .glass-panel {
+      background: rgba(18, 22, 36, 0.84);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .gold-border {
+      border: 1px solid rgba(234, 179, 8, 0.45);
+      box-shadow: 0 0 24px rgba(234, 179, 8, 0.12);
+    }
+    .card-back {
+      background:
+        radial-gradient(circle at 50% 50%, rgba(234, 179, 8, 0.16) 0%, transparent 65%),
+        repeating-linear-gradient(45deg, rgba(234, 179, 8, 0.06) 0px, rgba(234, 179, 8, 0.06) 2px, transparent 2px, transparent 10px),
+        linear-gradient(145deg, #271321 0%, #121524 55%, #1e1326 100%);
+      border: 1.5px solid rgba(234, 179, 8, 0.42);
+    }
+    .card-dead { filter: grayscale(0.85) brightness(0.55); opacity: 0.72; }
+    .pulse-ring { animation: pulseRing 2s infinite; }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.45); }
+      70% { box-shadow: 0 0 0 10px rgba(234, 179, 8, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0); }
+    }
+    .fade-in { animation: fadeIn 0.22s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 9999px; }
+    .action-btn { transition: transform 0.14s ease, border-color 0.15s ease, background-color 0.15s ease; }
+    .action-btn:hover:not(:disabled) { transform: translateY(-2px); }
+    .action-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen text-slate-100 select-none">
+
+  <!-- TOP HEADER -->
+  <header class="sticky top-0 z-30 glass-panel border-b border-white/10 px-3 sm:px-5 py-2.5">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-700 flex items-center justify-center shadow-lg shrink-0">
+          <i data-lucide="crown" class="w-4 h-4 text-slate-950"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-bold tracking-wider text-amber-300 leading-tight truncate">
+            COUP <span class="text-emerald-400 text-xs font-semibold">ONLINE</span>
+          </h1>
+          <p id="headerStatus" class="text-[11px] text-slate-400 leading-tight">เชื่อมต่อเซิร์ฟเวอร์...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div id="roomCodeBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-xs font-bold text-amber-300">
+          <span>ห้อง: <strong id="headerRoomCode">-</strong></span>
+        </div>
+        <div id="deckCounterPill" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/80 border border-white/10 text-xs text-slate-300">
+          <i data-lucide="layers" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>กองกลาง: <strong id="deckCountText" class="text-amber-300">0</strong></span>
+        </div>
+        <button id="btnRules" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-white/10 text-xs font-medium text-slate-200 transition">
+          <i data-lucide="book-open" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span class="hidden sm:inline">ผังตัวละคร</span>
+        </button>
+        <button id="btnSound" type="button" class="p-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-white/10 text-slate-200 transition" title="เปิด/ปิดเสียง">
+          <i id="soundIcon" data-lucide="volume-2" class="w-4 h-4 text-amber-400"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900/95 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-semibold shadow-2xl"></div>
+
+  <main class="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-4 flex flex-col gap-3">
+
+    <!-- 1. HOME / CREATE OR JOIN SCREEN -->
+    <section id="homeScreen" class="flex-1 flex items-center justify-center py-4">
+      <div class="w-full max-w-xl glass-panel gold-border rounded-2xl p-5 sm:p-7 fade-in">
+        <div class="text-center mb-5">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold mb-3">
+            <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+            โหมดออนไลน์เรียลไทม์ (2–6 คน)
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white">COUP : รัฐประหาร</h2>
+          <p class="text-sm text-slate-400 mt-1">สร้างห้องส่งลิงก์ให้เพื่อน หรือกรอกรหัสห้องเพื่อเข้าร่วมทันที</p>
+        </div>
+
+        <div class="grid grid-cols-5 gap-2 mb-6">
+          <div class="relative rounded-xl overflow-hidden border border-purple-500/40 aspect-[3/4]">
+            <img src="/assets/duke.jpg" alt="Duke" class="w-full h-full object-cover" />
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 to-transparent p-1 text-center text-[10px] font-bold text-purple-300">ดยุค</div>
+          </div>
+          <div class="relative rounded-xl overflow-hidden border border-red-500/40 aspect-[3/4]">
+            <img src="/assets/assassin.jpg" alt="Assassin" class="w-full h-full object-cover" />
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 to-transparent p-1 text-center text-[10px] font-bold text-red-300">นักฆ่า</div>
+          </div>
+          <div class="relative rounded-xl overflow-hidden border border-blue-500/40 aspect-[3/4]">
+            <img src="/assets/captain.jpg" alt="Captain" class="w-full h-full object-cover" />
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 to-transparent p-1 text-center text-[10px] font-bold text-blue-300">กัปตัน</div>
+          </div>
+          <div class="relative rounded-xl overflow-hidden border border-emerald-500/40 aspect-[3/4]">
+            <img src="/assets/ambassador.jpg" alt="Ambassador" class="w-full h-full object-cover" />
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 to-transparent p-1 text-center text-[10px] font-bold text-emerald-300">ทูต</div>
+          </div>
+          <div class="relative rounded-xl overflow-hidden border border-rose-500/40 aspect-[3/4]">
+            <img src="/assets/contessa.jpg" alt="Contessa" class="w-full h-full object-cover" />
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 to-transparent p-1 text-center text-[10px] font-bold text-rose-300">เคาน์เตส</div>
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label for="nicknameInput" class="block text-xs font-semibold text-slate-300 mb-1.5">ชื่อเล่นของคุณ</label>
+          <input id="nicknameInput" type="text" placeholder="เช่น บอส, มินต์, ลอร์ดเอ..." maxlength="18" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <div id="homeError" class="hidden mb-4 px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-300"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button id="btnCreateRoom" type="button" class="py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            สร้างห้องใหม่
+          </button>
+
+          <div class="flex gap-2">
+            <input id="joinCodeInput" type="text" placeholder="รหัสห้อง (4 ตัว)" maxlength="4" class="w-full px-3 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-sm uppercase tracking-widest font-bold text-center text-amber-300 focus:outline-none focus:border-amber-400" />
+            <button id="btnJoinRoom" type="button" class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm shrink-0 transition">
+              เข้าห้อง
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. WAITING LOBBY SCREEN -->
+    <section id="lobbyScreen" class="hidden flex-1 flex items-center justify-center py-4">
+      <div class="w-full max-w-xl glass-panel gold-border rounded-2xl p-5 sm:p-7 fade-in">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10 mb-4">
+          <div>
+            <div class="text-xs text-slate-400">รหัสห้องของคุณ</div>
+            <div id="lobbyRoomCode" class="text-3xl font-black tracking-widest text-amber-300">----</div>
+          </div>
+          <button id="btnCopyInvite" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center gap-1.5 transition">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            คัดลอกลิงก์เชิญเพื่อน
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-slate-300">ผู้เล่นในห้อง (<span id="lobbyPlayerCount">0</span>/6)</span>
+          <button id="btnAddBot" type="button" class="hidden px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-xs font-semibold text-slate-200 flex items-center gap-1 transition">
+            <i data-lucide="bot" class="w-3.5 h-3.5 text-amber-400"></i>
+            + เพิ่มบอท AI
+          </button>
+        </div>
+
+        <div id="lobbyPlayersList" class="space-y-2 mb-5"></div>
+
+        <button id="btnHostStart" type="button" class="hidden w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:opacity-40 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 transition">
+          <i data-lucide="swords" class="w-4 h-4"></i>
+          เริ่มเกมรัฐประหาร
+        </button>
+        <p id="waitingHostMsg" class="hidden text-center text-xs text-slate-400 py-2">รอหัวหน้าห้องกดเริ่มเกม...</p>
+      </div>
+    </section>
+
+    <!-- 3. ACTIVE GAME TABLE -->
+    <section id="gameTable" class="hidden flex-1 flex flex-col gap-3">
+      <div id="opponentsGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch">
+        <!-- CENTER STAGE -->
+        <div class="lg:col-span-2 glass-panel gold-border rounded-2xl p-4 flex flex-col justify-between min-h-[175px]">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span id="phaseBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">-</span>
+              <span id="timerLabel" class="text-xs font-bold text-amber-300"></span>
+            </div>
+            <div id="timerBarWrap" class="hidden w-full h-1.5 rounded-full bg-slate-800 overflow-hidden mb-2.5">
+              <div id="timerBar" class="h-full bg-amber-400 transition-all duration-200" style="width: 100%"></div>
+            </div>
+            <div id="stageMessage" class="text-base sm:text-lg font-bold text-white leading-snug"></div>
+            <p id="stageSubMessage" class="text-xs sm:text-sm text-slate-300 mt-1 mb-3"></p>
+          </div>
+          <div id="reactionControls" class="flex flex-wrap items-center gap-2"></div>
+        </div>
+
+        <!-- LOG & CHAT PANEL -->
+        <div class="glass-panel rounded-2xl p-3 flex flex-col max-h-[225px]">
+          <div class="flex items-center gap-2 mb-2 pb-1.5 border-b border-white/10">
+            <button id="tabLog" type="button" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-300">เหตุการณ์</button>
+            <button id="tabChat" type="button" class="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-slate-200">แชทในห้อง</button>
+          </div>
+          <div id="eventLog" class="flex-1 overflow-y-auto custom-scroll space-y-1.5 text-xs pr-1"></div>
+          <div id="chatPane" class="hidden flex-1 flex flex-col min-h-0">
+            <div id="chatMessages" class="flex-1 overflow-y-auto custom-scroll space-y-1.5 text-xs pr-1 mb-2"></div>
+            <form id="chatForm" class="flex gap-1.5">
+              <input id="chatInput" type="text" placeholder="พิมพ์แชทบลัฟเพื่อน..." maxlength="140" class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-white/15 text-xs text-white focus:outline-none focus:border-amber-400" />
+              <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs">ส่ง</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- PLAYER DASHBOARD -->
+      <div class="glass-panel rounded-2xl p-3.5 sm:p-4 border border-white/12">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div class="lg:col-span-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <div id="myTurnDot" class="w-2.5 h-2.5 rounded-full bg-slate-600 shrink-0"></div>
+                <h3 id="myNameLabel" class="text-sm sm:text-base font-bold text-white truncate">คุณ</h3>
+                <span id="myDeadTag" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-300 border border-red-400/30">ถูกกำจัด</span>
+              </div>
+              <div class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40">
+                <i data-lucide="coins" class="w-4 h-4 text-amber-400"></i>
+                <span id="myCoins" class="text-base font-extrabold text-amber-300">2</span>
+                <span class="text-[11px] text-amber-200/80">เหรียญ</span>
+              </div>
+            </div>
+
+            <div id="mandatoryCoupBanner" class="hidden px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/40 text-xs text-red-200 flex items-center gap-2">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-red-400 shrink-0"></i>
+              <span>คุณมีตั้งแต่ 10 เหรียญขึ้นไป! ต้องทำ <strong>รัฐประหาร (Coup)</strong> ทันที</span>
+            </div>
+
+            <div id="myCardsContainer" class="grid grid-cols-2 gap-3"></div>
+          </div>
+
+          <div class="lg:col-span-7 flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">แผงคำสั่งแอ็กชัน</span>
+              <span id="actionHintText" class="text-[11px] text-slate-400">รอเทิร์นของคุณ...</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-action="income" class="action-btn p-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600/50 text-left flex flex-col justify-between min-h-[72px]">
+                <div class="flex items-center justify-between"><span class="text-xs sm:text-sm font-bold text-slate-100">รับรายได้</span><span class="text-[11px] font-bold text-amber-300">+1</span></div>
+                <div class="text-[10px] text-slate-400 mt-1">Income • บล็อกไม่ได้</div>
+              </button>
+              <button type="button" data-action="foreign_aid" class="action-btn p-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600/50 text-left flex flex-col justify-between min-h-[72px]">
+                <div class="flex items-center justify-between"><span class="text-xs sm:text-sm font-bold text-slate-100">ขอความช่วยเหลือ</span><span class="text-[11px] font-bold text-amber-300">+2</span></div>
+                <div class="text-[10px] text-slate-400 mt-1">Foreign Aid • ดยุคบล็อกได้</div>
+              </button>
+              <button type="button" data-action="coup" class="action-btn p-2.5 rounded-xl bg-gradient-to-br from-amber-600/30 to-red-900/40 hover:from-amber-500/40 hover:to-red-800/50 border border-amber-400/50 text-left flex flex-col justify-between min-h-[72px]">
+                <div class="flex items-center justify-between"><span class="text-xs sm:text-sm font-bold text-amber-200">รัฐประหาร</span><span class="text-[11px] font-bold text-red-300">-7</span></div>
+                <div class="text-[10px] text-amber-200/75 mt-1">Coup • กำจัด 1 ใบ</div>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button type="button" data-action="tax" class="action-btn p-2.5 rounded-xl bg-purple-950/50 hover:bg-purple-900/60 border border-purple-500/40 text-left flex flex-col justify-between min-h-[82px]">
+                <div class="flex items-center justify-between"><span class="text-xs sm:text-sm font-bold text-purple-200">เก็บภาษี</span><span class="text-[11px] font-bold text-amber-300">+3</span></div>
+                <div class="mt-1 flex items-center justify-between"><span class="text-[10px] text-purple-300">ดยุค</span><span data-bluff-badge="duke" class="px-1.5 py-0.5 rounded text-[9px] font-bold"></span></div>
+              </button>
+              <button type="button" data-action="assassinate" class="action-btn p-2.5 rounded-xl bg-red-950/50 hover:bg-red-900/60 border border-red-500/40 text-left flex flex-col justify-between min-h-[82px]">
+                <div class="flex items-center justify-between"><span class="text-xs sm:text-sm font-bold text-red-200">ลอบสังหาร</span><span class="text-[11px] font-bold text-red-300">-3</span></div>
+                <div class="mt-1 flex items-center justify-between"><span class="text-[10px] text-red-300">นักฆ่า</span><span data-bluff-badge="assassin" class="px-1.5 py-0.5 rounded text-[9px] font-bold"></span></div>
+              </button>
+              <button type="button" data-action="steal" class="action-btn p-2.5 rounded-xl bg-blue-950/50 hover:bg-blue-900/60 border border-blue-500/40 text-left flex flex-col justify-between min-h-[82px]">
+                <div class="flex items-center justify-between"><span class="text-xs sm:text-sm font-bold text-blue-200">ปล้นเหรียญ</span><span class="text-[11px] font-bold text-amber-300">+2</span></div>
+                <div class="mt-1 flex items-center justify-between"><span class="text-[10px] text-blue-300">กัปตัน</span><span data-bluff-badge="captain" class="px-1.5 py-0.5 rounded text-[9px] font-bold"></span></div>
+              </button>
+              <button type="button" data-action="exchange" class="action-btn p-2.5 rounded-xl bg-emerald-950/50 hover:bg-emerald-900/60 border border-emerald-500/40 text-left flex flex-col justify-between min-h-[82px]">
+                <div class="flex items-center justify-between"><span class="text-xs sm:text-sm font-bold text-emerald-200">เปลี่ยนการ์ด</span><span class="text-[11px] font-bold text-emerald-300">จั่ว 2</span></div>
+                <div class="mt-1 flex items-center justify-between"><span class="text-[10px] text-emerald-300">ทูต</span><span data-bluff-badge="ambassador" class="px-1.5 py-0.5 rounded text-[9px] font-bold"></span></div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- TARGET MODAL -->
+  <div id="targetModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md glass-panel gold-border rounded-2xl p-5 fade-in">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="targetModalTitle" class="text-base font-bold text-amber-300">เลือกเป้าหมาย</h3>
+        <button id="btnCancelTarget" type="button" class="p-1 rounded-lg text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="targetList" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- LOSE CARD MODAL -->
+  <div id="loseCardModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md glass-panel border border-red-500/50 rounded-2xl p-5 fade-in">
+      <div class="flex items-center gap-2 text-red-400 mb-2">
+        <i data-lucide="skull" class="w-5 h-5"></i>
+        <h3 class="text-base font-extrabold">คุณต้องเสียอิทธิพล 1 ใบ!</h3>
+      </div>
+      <p id="loseCardReason" class="text-xs sm:text-sm text-slate-300 mb-4"></p>
+      <div id="loseCardChoices" class="grid grid-cols-2 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- EXCHANGE MODAL -->
+  <div id="exchangeModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xl glass-panel border border-emerald-500/50 rounded-2xl p-5 fade-in">
+      <div class="flex items-center gap-2 text-emerald-300 mb-1">
+        <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+        <h3 class="text-base font-extrabold">ความสามารถทูต : เลือกการ์ดที่ต้องการเก็บไว้</h3>
+      </div>
+      <p id="exchangeSubtitle" class="text-xs sm:text-sm text-slate-300 mb-4"></p>
+      <div id="exchangeCardsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4"></div>
+      <button id="btnConfirmExchange" type="button" disabled class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-bold text-sm transition">
+        ยืนยันการเลือกการ์ด
+      </button>
+    </div>
+  </div>
+
+  <!-- RULES MODAL -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-2xl max-h-[88vh] glass-panel gold-border rounded-2xl p-5 flex flex-col fade-in">
+      <div class="flex items-center justify-between pb-3 border-b border-white/10">
+        <h3 class="text-base font-extrabold text-amber-300">กติกาและผังตัวละคร (COUP)</h3>
+        <button id="btnCloseRules" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="rulesRoleList" class="overflow-y-auto custom-scroll py-3 space-y-2 text-xs sm:text-sm"></div>
+    </div>
+  </div>
+
+  <!-- GAME OVER MODAL -->
+  <div id="gameOverModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md glass-panel gold-border rounded-2xl p-6 text-center fade-in">
+      <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-300">
+        <i data-lucide="trophy" class="w-8 h-8"></i>
+      </div>
+      <h2 id="gameOverTitle" class="text-2xl font-extrabold text-white"></h2>
+      <p id="gameOverSubtitle" class="text-sm text-slate-300 mt-1 mb-5"></p>
+      <button id="btnHostRestart" type="button" class="hidden w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-extrabold text-sm transition">
+        เล่นรอบใหม่
+      </button>
+      <p id="guestWaitRestart" class="hidden text-xs text-slate-400">รอหัวหน้าห้องกดเริ่มรอบใหม่...</p>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

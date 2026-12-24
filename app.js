@@ -1,0 +1,634 @@
+const socket = io();
+
+const ROLES = {
+  duke: { id: 'duke', th: 'ดยุค', en: 'Duke', img: '/assets/duke.jpg', border: 'border-purple-500/70', text: 'text-purple-300', actionDesc: 'เก็บภาษี (+3 เหรียญ)', blockDesc: 'บล็อก ขอความช่วยเหลือ' },
+  assassin: { id: 'assassin', th: 'นักฆ่า', en: 'Assassin', img: '/assets/assassin.jpg', border: 'border-red-500/70', text: 'text-red-300', actionDesc: 'ลอบสังหาร (-3 เหรียญ)', blockDesc: 'ไม่มีความสามารถบล็อก' },
+  captain: { id: 'captain', th: 'กัปตัน', en: 'Captain', img: '/assets/captain.jpg', border: 'border-blue-500/70', text: 'text-blue-300', actionDesc: 'ปล้นเหรียญ (+2 จากเป้าหมาย)', blockDesc: 'บล็อก ปล้นเหรียญ' },
+  ambassador: { id: 'ambassador', th: 'ทูต', en: 'Ambassador', img: '/assets/ambassador.jpg', border: 'border-emerald-500/70', text: 'text-emerald-300', actionDesc: 'เปลี่ยนการ์ด (จั่ว 2 ใบ)', blockDesc: 'บล็อก ปล้นเหรียญ' },
+  contessa: { id: 'contessa', th: 'เคาน์เตส', en: 'Contessa', img: '/assets/contessa.jpg', border: 'border-rose-500/70', text: 'text-rose-300', actionDesc: 'ไม่มีแอ็กชันเฉพาะตัว', blockDesc: 'บล็อก ลอบสังหาร' }
+};
+
+const ACTIONS = {
+  income:      { id: 'income',      th: 'รับรายได้',       cost: 0, target: false, blockRoles: [] },
+  foreign_aid: { id: 'foreign_aid', th: 'ขอความช่วยเหลือ', cost: 0, target: false, blockRoles: ['duke'] },
+  coup:        { id: 'coup',        th: 'รัฐประหาร',       cost: 7, target: true,  blockRoles: [] },
+  tax:         { id: 'tax',         th: 'เก็บภาษี',        cost: 0, target: false, blockRoles: [] },
+  assassinate: { id: 'assassinate', th: 'ลอบสังหาร',       cost: 3, target: true,  blockRoles: ['contessa'] },
+  steal:       { id: 'steal',       th: 'ปล้นเหรียญ',      cost: 0, target: true,  blockRoles: ['captain', 'ambassador'] },
+  exchange:    { id: 'exchange',    th: 'เปลี่ยนการ์ด',     cost: 0, target: false, blockRoles: [] }
+};
+
+let myPlayerId = null;
+let roomState = null;
+let exchangeSelected = [];
+let timerInterval = null;
+let lastPhase = null;
+
+// Web Audio SFX
+const SFX = (() => {
+  let ctx = null;
+  let muted = false;
+  function ensure() {
+    if (muted) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ctx = new AC();
+    }
+    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  }
+  function tone(freq, dur, type = 'sine', vol = 0.07, delay = 0) {
+    const c = ensure();
+    if (!c) return;
+    const now = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g);
+    g.connect(c.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+  return {
+    toggle() { muted = !muted; return muted; },
+    play(name) {
+      if (name === 'coin') { tone(988, 0.12, 'triangle', 0.08); tone(1318, 0.18, 'triangle', 0.08, 0.07); }
+      else if (name === 'card') { tone(360, 0.08, 'sine', 0.06); tone(520, 0.09, 'sine', 0.05, 0.05); }
+      else if (name === 'challenge') { tone(220, 0.14, 'sawtooth', 0.07); tone(330, 0.14, 'sawtooth', 0.07, 0.1); tone(440, 0.2, 'sawtooth', 0.08, 0.2); }
+      else if (name === 'block') { tone(440, 0.12, 'square', 0.05); tone(330, 0.18, 'square', 0.05, 0.09); }
+      else if (name === 'lose') { tone(260, 0.18, 'sawtooth', 0.07); tone(180, 0.28, 'sawtooth', 0.08, 0.14); }
+      else if (name === 'win') { tone(523, 0.15, 'triangle', 0.09); tone(659, 0.15, 'triangle', 0.09, 0.12); tone(784, 0.2, 'triangle', 0.1, 0.24); tone(1046, 0.35, 'triangle', 0.1, 0.38); }
+    }
+  };
+})();
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+function getMe() {
+  if (!roomState || !myPlayerId) return null;
+  return roomState.players.find(p => p.id === myPlayerId) || null;
+}
+
+function hasRole(player, roleId) {
+  return Boolean(player && player.cards.some(c => !c.revealed && c.role === roleId));
+}
+
+function updateTimerUI() {
+  const wrap = document.getElementById('timerBarWrap');
+  const bar = document.getElementById('timerBar');
+  const label = document.getElementById('timerLabel');
+
+  if (!roomState || !roomState.deadline) {
+    wrap.classList.add('hidden');
+    label.textContent = '';
+    return;
+  }
+  const remain = Math.max(0, roomState.deadline - Date.now());
+  const pct = Math.min(100, (remain / 20000) * 100);
+  wrap.classList.remove('hidden');
+  bar.style.width = `${pct}%`;
+  label.textContent = `เหลือ ${Math.ceil(remain / 1000)} วินาที`;
+}
+
+// =========================================================
+// RENDERING
+// =========================================================
+function render() {
+  if (!roomState) return;
+  const me = getMe();
+  const isHost = roomState.hostId === myPlayerId;
+
+  document.getElementById('roomCodeBadge').classList.remove('hidden');
+  document.getElementById('roomCodeBadge').classList.add('flex');
+  document.getElementById('headerRoomCode').textContent = roomState.code;
+  document.getElementById('deckCountText').textContent = roomState.deckCount;
+
+  const isLobby = roomState.phase === 'LOBBY';
+  document.getElementById('homeScreen').classList.add('hidden');
+  document.getElementById('lobbyScreen').classList.toggle('hidden', !isLobby);
+  document.getElementById('gameTable').classList.toggle('hidden', isLobby);
+
+  if (isLobby) {
+    document.getElementById('headerStatus').textContent = `ห้องรอ • ${roomState.players.length}/6 คน`;
+    renderLobby(isHost);
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
+
+  const cur = roomState.players.find(p => p.id === roomState.currentPlayerId);
+  document.getElementById('headerStatus').textContent = `เทิร์นที่ ${roomState.turnNumber} • ตาของ ${cur ? cur.name : '-'}`;
+
+  renderOpponents();
+  renderStage(me);
+  renderMyDashboard(me);
+  renderLogAndChat();
+  renderModals(me, isHost);
+
+  if (roomState.phase === 'GAME_OVER' && lastPhase !== 'GAME_OVER') {
+    if (roomState.winnerId === myPlayerId && window.confetti) {
+      confetti({ particleCount: 95, spread: 75, origin: { y: 0.6 } });
+    }
+  }
+  lastPhase = roomState.phase;
+  if (window.lucide) lucide.createIcons();
+}
+
+function renderLobby(isHost) {
+  document.getElementById('lobbyRoomCode').textContent = roomState.code;
+  document.getElementById('lobbyPlayerCount').textContent = roomState.players.length;
+
+  const list = document.getElementById('lobbyPlayersList');
+  list.innerHTML = roomState.players.map(p => `
+    <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900/75 border border-white/10">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full ${p.connected ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+        <span class="text-sm font-bold text-white">${p.name}</span>
+        ${p.id === roomState.hostId ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">โฮสต์</span>' : ''}
+        ${p.id === myPlayerId ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300">คุณ</span>' : ''}
+      </div>
+      ${isHost && p.isBot ? `<button type="button" data-remove-bot="${p.id}" class="text-xs text-red-400 hover:text-red-300 font-semibold">ลบออก</button>` : ''}
+    </div>
+  `).join('');
+
+  list.querySelectorAll('[data-remove-bot]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      socket.emit('remove_bot', { botId: btn.getAttribute('data-remove-bot') });
+    });
+  });
+
+  const btnAddBot = document.getElementById('btnAddBot');
+  const btnStart = document.getElementById('btnHostStart');
+  const waitMsg = document.getElementById('waitingHostMsg');
+
+  btnAddBot.classList.toggle('hidden', !isHost || roomState.players.length >= 6);
+  btnStart.classList.toggle('hidden', !isHost);
+  btnStart.disabled = roomState.players.length < 2;
+  waitMsg.classList.toggle('hidden', isHost);
+}
+
+function renderOpponents() {
+  const grid = document.getElementById('opponentsGrid');
+  const opponents = roomState.players.filter(p => p.id !== myPlayerId);
+
+  grid.className = opponents.length <= 2
+    ? 'grid grid-cols-2 gap-2.5 max-w-2xl mx-auto w-full'
+    : opponents.length === 3
+      ? 'grid grid-cols-3 gap-2.5'
+      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5';
+
+  grid.innerHTML = opponents.map(op => {
+    const isCur = roomState.currentPlayerId === op.id && roomState.phase !== 'GAME_OVER';
+    const isTarget = roomState.pending && roomState.pending.targetId === op.id;
+    const ringCls = !op.alive
+      ? 'opacity-50 border-white/5'
+      : isCur
+        ? 'border-amber-400 pulse-ring bg-slate-900/95'
+        : isTarget
+          ? 'border-red-500/80 ring-1 ring-red-500/50'
+          : 'border-white/10';
+
+    const cardsHtml = op.cards.map(c => {
+      if (c.revealed && c.role) {
+        const r = ROLES[c.role];
+        return `
+          <div class="relative rounded-lg overflow-hidden border ${r.border} aspect-[3/4] card-dead">
+            <img src="${r.img}" alt="${r.en}" class="w-full h-full object-cover" />
+            <div class="absolute inset-x-0 bottom-0 bg-black/85 px-1 py-0.5 text-center">
+              <div class="text-[9px] font-bold text-slate-300 truncate line-through">${r.th}</div>
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="card-back rounded-lg aspect-[3/4] flex flex-col items-center justify-center p-1">
+          <i data-lucide="crown" class="w-4 h-4 text-amber-400/55"></i>
+          <span class="text-[8px] tracking-widest text-amber-300/45 mt-1 font-bold">COUP</span>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="glass-panel rounded-xl p-2.5 border transition ${ringCls}">
+        <div class="flex items-center justify-between gap-1 mb-2">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-white truncate">${op.name}</div>
+            <div class="text-[10px] text-slate-400">${!op.alive ? 'ถูกกำจัดแล้ว' : (op.connected ? (op.isBot ? 'บอท AI' : 'ออนไลน์') : 'หลุดการเชื่อมต่อ')}</div>
+          </div>
+          <div class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-extrabold shrink-0">
+            <i data-lucide="coins" class="w-3 h-3"></i> ${op.coins}
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">${cardsHtml}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderStage(me) {
+  document.getElementById('phaseBadge').textContent = roomState.stage?.badge || '-';
+  document.getElementById('stageMessage').textContent = roomState.stage?.title || '';
+  document.getElementById('stageSubMessage').textContent = roomState.stage?.subtitle || '';
+
+  const ctrl = document.getElementById('reactionControls');
+  ctrl.innerHTML = '';
+
+  const p = roomState.pending;
+  if (!me || !me.alive || !p) return;
+
+  const isEligible = p.eligibleIds.includes(myPlayerId);
+  const alreadyPassed = p.passedIds.includes(myPlayerId);
+
+  if (alreadyPassed) {
+    ctrl.innerHTML = '<span class="text-xs text-slate-400">คุณกดปล่อยผ่านแล้ว — กำลังรอผู้เล่นคนอื่น...</span>';
+    return;
+  }
+
+  if (!isEligible) return;
+
+  if (roomState.phase === 'ACTION_CHALLENGE' || roomState.phase === 'BLOCK_CHALLENGE') {
+    const label = roomState.phase === 'ACTION_CHALLENGE' ? 'จับโกหก! (Challenge)' : 'จับโกหกคนบล็อก!';
+    const passLabel = roomState.phase === 'ACTION_CHALLENGE' ? 'ปล่อยผ่าน' : 'ยอมรับการบล็อก';
+
+    const btnC = document.createElement('button');
+    btnC.type = 'button';
+    btnC.className = 'px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition';
+    btnC.innerHTML = `<i data-lucide="shield-alert" class="w-4 h-4"></i> ${label}`;
+    btnC.addEventListener('click', () => socket.emit('challenge'));
+
+    const btnP = document.createElement('button');
+    btnP.type = 'button';
+    btnP.className = 'px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition';
+    btnP.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> ${passLabel}`;
+    btnP.addEventListener('click', () => socket.emit('pass'));
+
+    ctrl.append(btnC, btnP);
+  } else if (roomState.phase === 'BLOCK_WINDOW') {
+    const act = ACTIONS[p.actionId];
+    act.blockRoles.forEach(rId => {
+      const r = ROLES[rId];
+      const owns = hasRole(me, rId);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'px-3.5 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition';
+      btn.innerHTML = `<i data-lucide="shield" class="w-4 h-4"></i> บล็อกด้วย ${r.th} ${owns ? '(มีจริง)' : '(บลัฟ)'}`;
+      btn.addEventListener('click', () => socket.emit('block', { roleId: rId }));
+      ctrl.appendChild(btn);
+    });
+    const btnP = document.createElement('button');
+    btnP.type = 'button';
+    btnP.className = 'px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition';
+    btnP.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> ยอมให้ทำ';
+    btnP.addEventListener('click', () => socket.emit('pass'));
+    ctrl.appendChild(btnP);
+  }
+}
+
+function renderMyDashboard(me) {
+  if (!me) return;
+  const isMyTurn = roomState.phase === 'TURN_SELECT' && roomState.currentPlayerId === myPlayerId && me.alive;
+  const mustCoup = isMyTurn && me.coins >= 10;
+
+  document.getElementById('myNameLabel').textContent = me.name;
+  document.getElementById('myCoins').textContent = me.coins;
+  document.getElementById('myDeadTag').classList.toggle('hidden', me.alive);
+  document.getElementById('mandatoryCoupBanner').classList.toggle('hidden', !mustCoup);
+  document.getElementById('myTurnDot').className = isMyTurn
+    ? 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping shrink-0'
+    : 'w-2.5 h-2.5 rounded-full bg-slate-600 shrink-0';
+
+  document.getElementById('myCardsContainer').innerHTML = me.cards.map(c => {
+    const r = ROLES[c.role || 'duke'];
+    return `
+      <div class="relative rounded-xl overflow-hidden border-2 ${r.border} aspect-[3/4] ${c.revealed ? 'card-dead' : 'shadow-lg'}">
+        <img src="${r.img}" alt="${r.en}" class="w-full h-full object-cover" />
+        ${c.revealed ? '<div class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-red-600/90 text-white text-[10px] font-extrabold">เสียแล้ว</div>' : ''}
+        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/85 to-transparent p-2.5">
+          <div class="flex items-baseline justify-between gap-1">
+            <span class="text-sm font-extrabold ${r.text}">${r.th}</span>
+            <span class="text-[10px] text-slate-400">${r.en}</span>
+          </div>
+          <p class="text-[10px] text-slate-300 mt-0.5">${r.actionDesc !== 'ไม่มีแอ็กชันเฉพาะตัว' ? r.actionDesc : r.blockDesc}</p>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  document.getElementById('actionHintText').textContent = !me.alive
+    ? 'คุณถูกกำจัดแล้ว'
+    : isMyTurn
+      ? (mustCoup ? 'ต้องเลือก รัฐประหาร (Coup)' : 'ตาของคุณ — เลือกแอ็กชันที่ต้องการ')
+      : 'รอเทิร์นของคุณ...';
+
+  document.querySelectorAll('[data-action]').forEach(btn => {
+    const actId = btn.getAttribute('data-action');
+    const act = ACTIONS[actId];
+    let ok = isMyTurn;
+    if (ok && mustCoup && actId !== 'coup') ok = false;
+    if (ok && me.coins < act.cost) ok = false;
+    if (ok && actId === 'steal') {
+      const hasRichTarget = roomState.players.some(p => p.alive && p.id !== myPlayerId && p.coins > 0);
+      if (!hasRichTarget) ok = false;
+    }
+    btn.disabled = !ok;
+  });
+
+  document.querySelectorAll('[data-bluff-badge]').forEach(el => {
+    const rId = el.getAttribute('data-bluff-badge');
+    const owns = me.alive && hasRole(me, rId);
+    el.textContent = owns ? 'มีในมือ' : 'บลัฟ';
+    el.className = owns
+      ? 'px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/25 text-emerald-300 border border-emerald-400/40'
+      : 'px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-300/90 border border-amber-400/30';
+  });
+}
+
+function renderLogAndChat() {
+  const toneMap = {
+    gold: 'text-amber-300 border-amber-500/30 bg-amber-500/5',
+    danger: 'text-red-300 border-red-500/30 bg-red-500/5',
+    block: 'text-sky-300 border-sky-500/30 bg-sky-500/5',
+    action: 'text-slate-200 border-white/10 bg-white/5',
+    normal: 'text-slate-300 border-white/5'
+  };
+  document.getElementById('eventLog').innerHTML = (roomState.logs || []).map(l => `
+    <div class="px-2 py-1.5 rounded-lg border ${toneMap[l.tone] || toneMap.normal}">
+      <span class="text-[10px] text-slate-500 mr-1">[T${l.turn}]</span>${l.text}
+    </div>
+  `).join('');
+
+  const chatEl = document.getElementById('chatMessages');
+  chatEl.innerHTML = (roomState.chat || []).map(m => `
+    <div class="px-2 py-1 rounded-lg bg-slate-900/70 border border-white/5">
+      <span class="font-bold text-amber-300">${m.sender}</span>
+      <span class="text-[10px] text-slate-500 ml-1">${m.time}</span>
+      <div class="text-slate-200 break-words">${m.text.replace(/</g, '&lt;')}</div>
+    </div>
+  `).join('');
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function renderModals(me, isHost) {
+  // Lose Influence Modal
+  const loseModal = document.getElementById('loseCardModal');
+  if (roomState.phase === 'LOSE_INFLUENCE' && roomState.loseInfluence?.playerId === myPlayerId && me) {
+    document.getElementById('loseCardReason').textContent = `${roomState.loseInfluence.reason} — เลือกการ์ด 1 ใบที่จะหงายทิ้ง`;
+    const box = document.getElementById('loseCardChoices');
+    box.innerHTML = '';
+    me.cards.forEach((c, idx) => {
+      if (c.revealed) return;
+      const r = ROLES[c.role];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `relative rounded-xl overflow-hidden border-2 ${r.border} aspect-[3/4] text-left hover:scale-[1.03] transition`;
+      btn.innerHTML = `
+        <img src="${r.img}" alt="${r.en}" class="w-full h-full object-cover" />
+        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/80 to-transparent p-2.5">
+          <div class="text-sm font-extrabold ${r.text}">${r.th}</div>
+          <div class="mt-1 text-[10px] font-bold text-red-300 bg-red-950/80 border border-red-500/40 rounded px-2 py-0.5 inline-block">ทิ้งใบนี้</div>
+        </div>
+      `;
+      btn.addEventListener('click', () => socket.emit('choose_lose_card', { cardIndex: idx }));
+      box.appendChild(btn);
+    });
+    loseModal.classList.remove('hidden');
+  } else {
+    loseModal.classList.add('hidden');
+  }
+
+  // Exchange Modal
+  const exModal = document.getElementById('exchangeModal');
+  if (roomState.phase === 'EXCHANGE_CHOICE' && roomState.exchange) {
+    if (exModal.classList.contains('hidden')) exchangeSelected = [];
+    renderExchangeGrid();
+    exModal.classList.remove('hidden');
+  } else {
+    exModal.classList.add('hidden');
+    exchangeSelected = [];
+  }
+
+  // Game Over Modal
+  const goModal = document.getElementById('gameOverModal');
+  if (roomState.phase === 'GAME_OVER') {
+    const winner = roomState.players.find(p => p.id === roomState.winnerId);
+    document.getElementById('gameOverTitle').textContent =
+      winner?.id === myPlayerId ? 'ชัยชนะแห่งราชสำนัก!' : 'จบการรัฐประหาร';
+    document.getElementById('gameOverSubtitle').textContent =
+      `${winner ? winner.name : 'ผู้ชนะ'} เป็นผู้รอดชีวิตคนสุดท้าย`;
+    document.getElementById('btnHostRestart').classList.toggle('hidden', !isHost);
+    document.getElementById('guestWaitRestart').classList.toggle('hidden', isHost);
+    goModal.classList.remove('hidden');
+  } else {
+    goModal.classList.add('hidden');
+  }
+}
+
+function renderExchangeGrid() {
+  const ex = roomState?.exchange;
+  if (!ex) return;
+  document.getElementById('exchangeSubtitle').textContent =
+    `เลือกการ์ดที่จะเก็บไว้จำนวน ${ex.keepCount} ใบ (เลือกแล้ว ${exchangeSelected.length}/${ex.keepCount})`;
+  const grid = document.getElementById('exchangeCardsGrid');
+  grid.innerHTML = '';
+  ex.pool.forEach((roleId, idx) => {
+    const r = ROLES[roleId];
+    const isSel = exchangeSelected.includes(idx);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `relative rounded-xl overflow-hidden border-2 aspect-[3/4] text-left transition ${
+      isSel ? 'border-emerald-400 ring-2 ring-emerald-400/50 scale-[1.03]' : 'border-white/20 opacity-80'
+    }`;
+    btn.innerHTML = `
+      <img src="${r.img}" alt="${r.en}" class="w-full h-full object-cover" />
+      ${isSel ? '<div class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-extrabold">เก็บไว้</div>' : ''}
+      <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/80 to-transparent p-2">
+        <div class="text-xs font-extrabold ${r.text}">${r.th}</div>
+      </div>
+    `;
+    btn.addEventListener('click', () => {
+      if (isSel) exchangeSelected = exchangeSelected.filter(x => x !== idx);
+      else if (exchangeSelected.length < ex.keepCount) exchangeSelected.push(idx);
+      renderExchangeGrid();
+    });
+    grid.appendChild(btn);
+  });
+  document.getElementById('btnConfirmExchange').disabled = exchangeSelected.length !== ex.keepCount;
+}
+
+function openTargetModal(actionId) {
+  const act = ACTIONS[actionId];
+  document.getElementById('targetModalTitle').textContent = `เลือกเป้าหมายสำหรับ "${act.th}"`;
+  const list = document.getElementById('targetList');
+  list.innerHTML = '';
+
+  const ops = roomState.players.filter(p => p.alive && p.id !== myPlayerId);
+  ops.forEach(op => {
+    const disabled = actionId === 'steal' && op.coins === 0;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.disabled = disabled;
+    btn.className = `w-full p-3 rounded-xl border text-left flex items-center justify-between transition ${
+      disabled ? 'bg-slate-900/40 border-white/5 opacity-40 cursor-not-allowed' : 'bg-slate-800/80 hover:bg-slate-700 border-white/15 hover:border-amber-400/60'
+    }`;
+    const liveCount = op.cards.filter(c => !c.revealed).length;
+    btn.innerHTML = `
+      <div>
+        <div class="font-bold text-sm text-white">${op.name}</div>
+        <div class="text-xs text-slate-400">การ์ดที่เหลือ: ${liveCount} ใบ</div>
+      </div>
+      <div class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 text-xs font-bold">${op.coins} เหรียญ</div>
+    `;
+    btn.addEventListener('click', () => {
+      document.getElementById('targetModal').classList.add('hidden');
+      socket.emit('declare_action', { actionId, targetId: op.id });
+    });
+    list.appendChild(btn);
+  });
+
+  document.getElementById('targetModal').classList.remove('hidden');
+}
+
+// =========================================================
+// SOCKET EVENTS & DOM WIRING
+// =========================================================
+socket.on('connect', () => {
+  if (!roomState) {
+    document.getElementById('headerStatus').textContent = 'เชื่อมต่อออนไลน์พร้อมเล่น';
+  }
+});
+
+socket.on('room_state', (data) => {
+  roomState = data;
+  render();
+});
+
+socket.on('sfx', (name) => SFX.play(name));
+
+window.addEventListener('DOMContentLoaded', () => {
+  // Build rules list
+  document.getElementById('rulesRoleList').innerHTML = Object.values(ROLES).map(r => `
+    <div class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-900/75 border ${r.border}">
+      <img src="${r.img}" alt="${r.en}" class="w-12 h-16 rounded-lg object-cover shrink-0" />
+      <div>
+        <div class="font-bold ${r.text}">${r.th} (${r.en})</div>
+        <div class="text-xs text-slate-200">แอ็กชัน: ${r.actionDesc}</div>
+        <div class="text-xs text-slate-400">บล็อก: ${r.blockDesc}</div>
+      </div>
+    </div>
+  `).join('');
+
+  // Auto-fill room code from URL ?room=XXXX
+  const params = new URLSearchParams(window.location.search);
+  const urlRoom = params.get('room');
+  if (urlRoom) {
+    document.getElementById('joinCodeInput').value = urlRoom.toUpperCase().slice(0, 4);
+  }
+
+  document.getElementById('btnCreateRoom').addEventListener('click', () => {
+    const name = document.getElementById('nicknameInput').value.trim() || 'ผู้บัญชาการ';
+    socket.emit('create_room', { name }, (res) => {
+      if (res?.ok) {
+        myPlayerId = res.playerId;
+        document.getElementById('homeError').classList.add('hidden');
+      }
+    });
+  });
+
+  document.getElementById('btnJoinRoom').addEventListener('click', () => {
+    const name = document.getElementById('nicknameInput').value.trim() || 'ผู้ท้าชิง';
+    const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
+    const errEl = document.getElementById('homeError');
+    if (code.length < 4) {
+      errEl.textContent = 'กรุณากรอกรหัสห้อง 4 ตัวอักษร';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    socket.emit('join_room', { code, name }, (res) => {
+      if (res?.ok) {
+        myPlayerId = res.playerId;
+        errEl.classList.add('hidden');
+      } else {
+        errEl.textContent = res?.error || 'ไม่สามารถเข้าห้องได้';
+        errEl.classList.remove('hidden');
+      }
+    });
+  });
+
+  document.getElementById('btnCopyInvite').addEventListener('click', () => {
+    if (!roomState) return;
+    const url = `${window.location.origin}/?room=${roomState.code}`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url).then(() => showToast(`คัดลอกลิงก์เชิญห้อง ${roomState.code} แล้ว!`)).catch(() => showToast(`รหัสห้อง: ${roomState.code}`));
+    } else {
+      showToast(`รหัสห้อง: ${roomState.code}`);
+    }
+  });
+
+  document.getElementById('btnAddBot').addEventListener('click', () => socket.emit('add_bot'));
+  document.getElementById('btnHostStart').addEventListener('click', () => socket.emit('start_game'));
+  document.getElementById('btnHostRestart').addEventListener('click', () => socket.emit('start_game'));
+
+  document.querySelectorAll('[data-action]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const actId = btn.getAttribute('data-action');
+      const act = ACTIONS[actId];
+      if (!act || btn.disabled) return;
+      if (act.target) openTargetModal(actId);
+      else socket.emit('declare_action', { actionId: actId, targetId: null });
+    });
+  });
+
+  document.getElementById('btnCancelTarget').addEventListener('click', () => {
+    document.getElementById('targetModal').classList.add('hidden');
+  });
+
+  document.getElementById('btnConfirmExchange').addEventListener('click', () => {
+    socket.emit('confirm_exchange', { selectedIndices: exchangeSelected });
+  });
+
+  document.getElementById('btnRules').addEventListener('click', () => document.getElementById('rulesModal').classList.remove('hidden'));
+  document.getElementById('btnCloseRules').addEventListener('click', () => document.getElementById('rulesModal').classList.add('hidden'));
+
+  document.getElementById('btnSound').addEventListener('click', () => {
+    const muted = SFX.toggle();
+    const icon = document.getElementById('soundIcon');
+    icon.setAttribute('data-lucide', muted ? 'volume-x' : 'volume-2');
+    if (window.lucide) lucide.createIcons();
+  });
+
+  // Tabs: Log vs Chat
+  document.getElementById('tabLog').addEventListener('click', () => {
+    document.getElementById('eventLog').classList.remove('hidden');
+    document.getElementById('chatPane').classList.add('hidden');
+    document.getElementById('tabLog').className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-300';
+    document.getElementById('tabChat').className = 'px-2.5 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-slate-200';
+  });
+  document.getElementById('tabChat').addEventListener('click', () => {
+    document.getElementById('eventLog').classList.add('hidden');
+    document.getElementById('chatPane').classList.remove('hidden');
+    document.getElementById('tabChat').className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-300';
+    document.getElementById('tabLog').className = 'px-2.5 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-slate-200';
+  });
+
+  document.getElementById('chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('chatInput');
+    const text = input.value.trim();
+    if (!text) return;
+    socket.emit('send_chat', { text });
+    input.value = '';
+  });
+
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(updateTimerUI, 250);
+  if (window.lucide) lucide.createIcons();
+});
