@@ -50,7 +50,65 @@
     .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
     .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 9999px; }
     .action-btn { transition: transform 0.14s ease, border-color 0.15s ease, background-color 0.15s ease; }
-    .action-btn:hover:not(:disabled) { transform: translateY(-2px); }
+    /* === FINISHER CUT-IN OVERLAY ANIMATIONS === */
+    @keyframes finisherBackdrop {
+      0% { opacity: 0; }
+      10% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    @keyframes slideLeftIn {
+      0% { transform: translateX(-110%) skewX(-8deg); opacity: 0; }
+      18% { transform: translateX(4%) skewX(-4deg); opacity: 1; }
+      28% { transform: translateX(0) skewX(0deg); opacity: 1; }
+      86% { transform: translateX(0) skewX(0deg); opacity: 1; }
+      100% { transform: translateX(-40%) opacity: 0; }
+    }
+    @keyframes slideRightIn {
+      0% { transform: translateX(110%) skewX(8deg); opacity: 0; }
+      18% { transform: translateX(-4%) skewX(4deg); opacity: 1; }
+      28% { transform: translateX(0) skewX(0deg); opacity: 1; }
+      86% { transform: translateX(0) skewX(0deg); opacity: 1; }
+      100% { transform: translateX(40%) opacity: 0; }
+    }
+    @keyframes vsSlash {
+      0% { transform: scale(2.8) rotate(-25deg); opacity: 0; }
+      16% { transform: scale(1) rotate(-8deg); opacity: 1; }
+      24% { transform: scale(1.12) rotate(0deg); opacity: 1; }
+      84% { transform: scale(1) rotate(0deg); opacity: 1; }
+      100% { transform: scale(0.7); opacity: 0; }
+    }
+    @keyframes impactFlash {
+      0% { opacity: 0; }
+      12% { opacity: 0.7; }
+      28% { opacity: 0; }
+      100% { opacity: 0; }
+    }
+    @keyframes screenShake {
+      0%, 100% { transform: translate(0, 0); }
+      10% { transform: translate(-8px, 4px); }
+      20% { transform: translate(8px, -4px); }
+      30% { transform: translate(-6px, -3px); }
+      40% { transform: translate(6px, 3px); }
+      50% { transform: translate(-3px, 2px); }
+      60% { transform: translate(3px, -2px); }
+    }
+    .finisher-show {
+      animation: finisherBackdrop 2.6s ease-in-out forwards;
+    }
+    .finisher-show-final {
+      animation: finisherBackdrop 3.2s ease-in-out forwards;
+    }
+    .finisher-left { animation: slideLeftIn 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .finisher-right { animation: slideRightIn 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .finisher-left-final { animation: slideLeftIn 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .finisher-right-final { animation: slideRightIn 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .finisher-vs { animation: vsSlash 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .finisher-vs-final { animation: vsSlash 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .finisher-flash { animation: impactFlash 0.8s ease-out forwards; }
+    .body-shake { animation: screenShake 0.45s ease-in-out; }
+
+        .action-btn:hover:not(:disabled) { transform: translateY(-2px); }
     .action-btn:disabled { opacity: 0.38; cursor: not-allowed; }
 
     /* === TURN & DECISION ANIMATIONS === */
@@ -167,10 +225,18 @@
         <div id="roomCodeBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-xs font-bold text-amber-300">
           <span>ห้อง: <strong id="headerRoomCode">-</strong></span>
         </div>
-        <div id="deckCounterPill" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/80 border border-white/10 text-xs text-slate-300">
+        <div id="aliveCounterPill" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-xs font-bold text-emerald-300" title="จำนวนผู้เล่นที่ยังเหลือรอด">
+          <i data-lucide="users" class="w-3.5 h-3.5"></i>
+          <span>เหลือ <strong id="aliveCountText">0/0</strong></span>
+        </div>
+        <div id="deckCounterPill" class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/80 border border-white/10 text-xs text-slate-300">
           <i data-lucide="layers" class="w-3.5 h-3.5 text-amber-400"></i>
           <span>กองกลาง: <strong id="deckCountText" class="text-amber-300">0</strong></span>
         </div>
+        <button id="btnBackLobby" type="button" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-white/10 text-xs font-medium text-slate-200 transition" title="กลับหน้า Lobby">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span class="hidden sm:inline">กลับ Lobby</span>
+        </button>
         <button id="btnRules" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-white/10 text-xs font-medium text-slate-200 transition">
           <i data-lucide="book-open" class="w-3.5 h-3.5 text-amber-400"></i>
           <span class="hidden sm:inline">ผังตัวละคร</span>
@@ -196,6 +262,30 @@
     <div class="min-w-0">
       <div id="turnPopupTitle" class="text-base sm:text-lg font-extrabold tracking-wide leading-tight whitespace-nowrap"></div>
       <div id="turnPopupSub" class="text-[11px] sm:text-xs opacity-90 truncate"></div>
+    </div>
+  </div>
+
+  <!-- CINEMATIC FINISHER CUT-IN OVERLAY -->
+  <div id="finisherOverlay" class="hidden pointer-events-none fixed inset-0 z-[60] flex flex-col items-center justify-center overflow-hidden bg-black/75 backdrop-blur-sm">
+    <div id="finisherFlash" class="pointer-events-none absolute inset-0 bg-white opacity-0"></div>
+    <div id="finisherTopTag" class="relative z-10 mb-5 px-5 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-widest border shadow-xl"></div>
+    <div class="relative z-10 w-full max-w-4xl px-4 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8">
+      <div id="finisherLeftCard" class="w-full sm:w-64 p-5 rounded-2xl border-2 text-center shadow-2xl">
+        <div id="finisherAttackerLabel" class="text-[11px] font-bold uppercase tracking-wider opacity-80 mb-1">ผู้ปิดฉาก</div>
+        <div id="finisherAttackerName" class="text-xl sm:text-2xl font-black text-white truncate"></div>
+        <div id="finisherAttackerBadge" class="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold"></div>
+      </div>
+
+      <div id="finisherVs" class="flex flex-col items-center justify-center shrink-0">
+        <div id="finisherVsText" class="text-4xl sm:text-6xl font-black italic tracking-tighter drop-shadow-2xl">KO!</div>
+        <div id="finisherMethod" class="mt-1 px-3 py-1 rounded-lg bg-black/75 border border-white/20 text-xs sm:text-sm font-bold text-amber-200 whitespace-nowrap"></div>
+      </div>
+
+      <div id="finisherRightCard" class="w-full sm:w-64 p-5 rounded-2xl border-2 text-center shadow-2xl">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-red-300/90 mb-1">ถูกกำจัดออกจากเกม</div>
+        <div id="finisherVictimName" class="text-xl sm:text-2xl font-black text-slate-200 line-through truncate"></div>
+        <div id="finisherVictimCard" class="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-500/20 border border-red-400/40 text-red-200 text-xs font-bold"></div>
+      </div>
     </div>
   </div>
 
@@ -295,7 +385,7 @@
     <section id="gameTable" class="hidden flex-1 flex flex-col gap-3">
       <div id="opponentsGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5"></div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch">
+      <div class="grid grid-cols-1 lg:grid-cols-4 gap-3 items-stretch">
         <!-- CENTER STAGE -->
         <div id="stageCard" class="lg:col-span-2 glass-panel gold-border rounded-2xl p-4 flex flex-col justify-between min-h-[175px] transition-all duration-300">
           <div>
@@ -326,6 +416,18 @@
               <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs">ส่ง</button>
             </form>
           </div>
+        </div>
+
+        <!-- PLAYER SCOREBOARD SIDE PANEL -->
+        <div class="glass-panel rounded-2xl p-3 flex flex-col max-h-[225px] border border-amber-400/20">
+          <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-white/10">
+            <span class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+              <i data-lucide="trophy" class="w-3.5 h-3.5"></i>
+              กระดานคะแนน
+            </span>
+            <span id="scoreboardAliveTag" class="text-[10px] font-bold text-emerald-300">เหลือ 0/0</span>
+          </div>
+          <div id="scoreboardList" class="flex-1 overflow-y-auto custom-scroll space-y-1.5 text-xs pr-0.5"></div>
         </div>
       </div>
 
@@ -456,10 +558,15 @@
       </div>
       <h2 id="gameOverTitle" class="text-2xl font-extrabold text-white"></h2>
       <p id="gameOverSubtitle" class="text-sm text-slate-300 mt-1 mb-5"></p>
-      <button id="btnHostRestart" type="button" class="hidden w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-extrabold text-sm transition">
-        เล่นรอบใหม่
-      </button>
-      <p id="guestWaitRestart" class="hidden text-xs text-slate-400">รอหัวหน้าห้องกดเริ่มรอบใหม่...</p>
+      <div class="flex flex-col gap-2">
+        <button id="btnHostRestart" type="button" class="hidden w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-extrabold text-sm transition">
+          เล่นรอบใหม่
+        </button>
+        <button id="btnHostToLobby" type="button" class="hidden w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-slate-200 font-bold text-xs transition">
+          กลับห้องรอ (Lobby)
+        </button>
+        <p id="guestWaitRestart" class="hidden text-xs text-slate-400">รอหัวหน้าห้องกดเริ่มรอบใหม่...</p>
+      </div>
     </div>
   </div>
 

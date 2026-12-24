@@ -26,20 +26,46 @@ let lastPhase = null;
 let lastCueKey = null;
 let popupTimer = null;
 
-// Web Audio SFX
+// Web Audio SFX (auto-unlocks on first user gesture + clear volume)
 const SFX = (() => {
   let ctx = null;
   let muted = false;
+  let unlocked = false;
+
   function ensure() {
-    if (muted) return null;
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) ctx = new AC();
     }
-    if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
     return ctx;
   }
-  function tone(freq, dur, type = 'sine', vol = 0.07, delay = 0) {
+
+  function unlock() {
+    const c = ensure();
+    if (!c || unlocked) return;
+    try {
+      // Play a silent 1-sample buffer to unlock iOS Safari & Chrome autoplay policy
+      const buf = c.createBuffer(1, 1, 22050);
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.connect(c.destination);
+      src.start(0);
+      unlocked = true;
+    } catch (e) {}
+  }
+
+  // Unlock audio on the very first tap/click/key press
+  if (typeof window !== 'undefined') {
+    ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(ev => {
+      window.addEventListener(ev, unlock, { passive: true });
+    });
+  }
+
+  function tone(freq, dur, type = 'triangle', vol = 0.22, delay = 0) {
+    if (muted) return;
     const c = ensure();
     if (!c) return;
     const now = c.currentTime + delay;
@@ -53,19 +79,31 @@ const SFX = (() => {
     osc.connect(g);
     g.connect(c.destination);
     osc.start(now);
-    osc.stop(now + dur + 0.02);
+    osc.stop(now + dur + 0.03);
   }
+
   return {
-    toggle() { muted = !muted; return muted; },
+    unlock,
+    toggle() {
+      muted = !muted;
+      if (!muted) {
+        unlock();
+        tone(660, 0.1, 'triangle', 0.22, 0);
+        tone(880, 0.14, 'triangle', 0.22, 0.08);
+      }
+      return muted;
+    },
     play(name) {
-      if (name === 'coin') { tone(988, 0.12, 'triangle', 0.08); tone(1318, 0.18, 'triangle', 0.08, 0.07); }
-      else if (name === 'card') { tone(360, 0.08, 'sine', 0.06); tone(520, 0.09, 'sine', 0.05, 0.05); }
-      else if (name === 'challenge') { tone(220, 0.14, 'sawtooth', 0.07); tone(330, 0.14, 'sawtooth', 0.07, 0.1); tone(440, 0.2, 'sawtooth', 0.08, 0.2); }
-      else if (name === 'block') { tone(440, 0.12, 'square', 0.05); tone(330, 0.18, 'square', 0.05, 0.09); }
-      else if (name === 'lose') { tone(260, 0.18, 'sawtooth', 0.07); tone(180, 0.28, 'sawtooth', 0.08, 0.14); }
-      else if (name === 'win') { tone(523, 0.15, 'triangle', 0.09); tone(659, 0.15, 'triangle', 0.09, 0.12); tone(784, 0.2, 'triangle', 0.1, 0.24); tone(1046, 0.35, 'triangle', 0.1, 0.38); }
-      else if (name === 'turn') { tone(587, 0.11, 'triangle', 0.09, 0); tone(880, 0.18, 'triangle', 0.09, 0.09); }
-      else if (name === 'alert') { tone(520, 0.1, 'sawtooth', 0.06, 0); tone(660, 0.12, 'sawtooth', 0.06, 0.08); }
+      if (muted) return;
+      if (name === 'coin') { tone(988, 0.13, 'triangle', 0.24); tone(1318, 0.22, 'triangle', 0.24, 0.08); }
+      else if (name === 'card') { tone(392, 0.09, 'triangle', 0.2); tone(587, 0.11, 'triangle', 0.18, 0.06); }
+      else if (name === 'challenge') { tone(240, 0.15, 'sawtooth', 0.2); tone(330, 0.15, 'sawtooth', 0.2, 0.1); tone(480, 0.24, 'sawtooth', 0.22, 0.2); }
+      else if (name === 'block') { tone(440, 0.13, 'square', 0.14); tone(330, 0.2, 'square', 0.14, 0.09); }
+      else if (name === 'lose') { tone(280, 0.2, 'sawtooth', 0.2); tone(175, 0.34, 'sawtooth', 0.22, 0.15); }
+      else if (name === 'win') { tone(523, 0.16, 'triangle', 0.25); tone(659, 0.16, 'triangle', 0.25, 0.12); tone(784, 0.22, 'triangle', 0.26, 0.24); tone(1046, 0.4, 'triangle', 0.28, 0.38); }
+      else if (name === 'turn') { tone(587, 0.12, 'triangle', 0.25, 0); tone(880, 0.22, 'triangle', 0.26, 0.09); }
+      else if (name === 'alert') { tone(520, 0.11, 'sawtooth', 0.18, 0); tone(698, 0.15, 'sawtooth', 0.2, 0.09); }
+      else if (name === 'finisher') { tone(160, 0.22, 'sawtooth', 0.26, 0); tone(120, 0.35, 'sawtooth', 0.28, 0.12); tone(440, 0.18, 'square', 0.16, 0.22); tone(660, 0.32, 'triangle', 0.26, 0.32); }
     }
   };
 })();
@@ -111,6 +149,81 @@ function showTurnPopup(title, subtitle, mode = 'turn') {
   }, 2150);
 
   if (window.lucide) lucide.createIcons();
+}
+
+let finisherTimer = null;
+function showFinisherOverlay(data) {
+  const overlay = document.getElementById('finisherOverlay');
+  const flash = document.getElementById('finisherFlash');
+  const topTag = document.getElementById('finisherTopTag');
+  const leftCard = document.getElementById('finisherLeftCard');
+  const rightCard = document.getElementById('finisherRightCard');
+  const vs = document.getElementById('finisherVs');
+  const vsText = document.getElementById('finisherVsText');
+  const attackerLabel = document.getElementById('finisherAttackerLabel');
+  const attackerName = document.getElementById('finisherAttackerName');
+  const attackerBadge = document.getElementById('finisherAttackerBadge');
+  const method = document.getElementById('finisherMethod');
+  const victimName = document.getElementById('finisherVictimName');
+  const victimCard = document.getElementById('finisherVictimCard');
+  if (!overlay) return;
+
+  const isFinal = Boolean(data.isFinalDuel);
+  const dur = isFinal ? 3200 : 2550;
+
+  SFX.play(isFinal ? 'win' : 'finisher');
+  if (isFinal && window.confetti) {
+    confetti({ particleCount: 110, spread: 85, origin: { y: 0.55 } });
+  }
+
+  topTag.textContent = isFinal ? 'FINAL SHOWDOWN • ผู้ชนะคนสุดท้าย!' : 'ELIMINATED • ปิดฉาก!';
+  topTag.className = isFinal
+    ? 'relative z-10 mb-5 px-5 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-widest bg-amber-500/25 border border-amber-300 text-amber-200 shadow-xl'
+    : 'relative z-10 mb-5 px-5 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-widest bg-red-600/25 border border-red-400 text-red-200 shadow-xl';
+
+  leftCard.className = `w-full sm:w-64 p-5 rounded-2xl border-2 text-center shadow-2xl ${
+    isFinal ? 'bg-gradient-to-br from-amber-950/95 to-yellow-900/80 border-amber-400' : 'bg-gradient-to-br from-slate-900/95 to-amber-950/75 border-amber-400/80'
+  }`;
+  rightCard.className = 'w-full sm:w-64 p-5 rounded-2xl border-2 text-center shadow-2xl bg-gradient-to-br from-red-950/95 to-slate-950/90 border-red-500/80';
+
+  attackerLabel.textContent = isFinal ? '👑 ผู้คว้าชัยชนะ' : 'ผู้ปิดฉาก';
+  attackerLabel.className = isFinal ? 'text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1' : 'text-[11px] font-bold uppercase tracking-wider text-amber-200/80 mb-1';
+  attackerName.textContent = data.attackerName || '-';
+  attackerBadge.textContent = isFinal ? 'ครองราชสำนัก!' : 'กำจัดสำเร็จ';
+  attackerBadge.className = isFinal
+    ? 'mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black'
+    : 'mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/50 text-amber-200 text-xs font-bold';
+
+  vsText.textContent = isFinal ? 'WIN!' : 'KO!';
+  vsText.className = isFinal
+    ? 'text-5xl sm:text-7xl font-black italic tracking-tighter text-amber-300 drop-shadow-2xl'
+    : 'text-4xl sm:text-6xl font-black italic tracking-tighter text-red-500 drop-shadow-2xl';
+  method.textContent = data.method || 'ปิดฉาก';
+
+  victimName.textContent = data.victimName || '-';
+  victimCard.textContent = `เสียใบสุดท้าย: ${data.cardRoleTh || '-'}`;
+
+  // Restart animations
+  overlay.classList.remove('hidden', 'finisher-show', 'finisher-show-final');
+  flash.classList.remove('finisher-flash');
+  leftCard.classList.remove('finisher-left', 'finisher-left-final');
+  rightCard.classList.remove('finisher-right', 'finisher-right-final');
+  vs.classList.remove('finisher-vs', 'finisher-vs-final');
+  document.body.classList.remove('body-shake');
+  void overlay.offsetWidth;
+
+  overlay.classList.add(isFinal ? 'finisher-show-final' : 'finisher-show');
+  flash.classList.add('finisher-flash');
+  leftCard.classList.add(isFinal ? 'finisher-left-final' : 'finisher-left');
+  rightCard.classList.add(isFinal ? 'finisher-right-final' : 'finisher-right');
+  vs.classList.add(isFinal ? 'finisher-vs-final' : 'finisher-vs');
+  document.body.classList.add('body-shake');
+
+  clearTimeout(finisherTimer);
+  finisherTimer = setTimeout(() => {
+    overlay.classList.add('hidden');
+    document.body.classList.remove('body-shake');
+  }, dur);
 }
 
 function updateTurnVisualCues(me) {
@@ -233,6 +346,15 @@ function render() {
   document.getElementById('roomCodeBadge').classList.add('flex');
   document.getElementById('headerRoomCode').textContent = roomState.code;
   document.getElementById('deckCountText').textContent = roomState.deckCount;
+  const aliveCount = roomState.players.filter(p => p.alive).length;
+  const totalCount = roomState.players.length;
+  const alivePill = document.getElementById('aliveCounterPill');
+  const backBtn = document.getElementById('btnBackLobby');
+  alivePill.classList.toggle('hidden', roomState.phase === 'LOBBY');
+  alivePill.classList.toggle('flex', roomState.phase !== 'LOBBY');
+  document.getElementById('aliveCountText').textContent = `${aliveCount}/${totalCount}`;
+  backBtn.classList.remove('hidden');
+  backBtn.classList.add('flex');
 
   const isLobby = roomState.phase === 'LOBBY';
   document.getElementById('homeScreen').classList.add('hidden');
@@ -254,6 +376,7 @@ function render() {
   renderStage(me);
   renderMyDashboard(me);
   renderLogAndChat();
+  renderScoreboard();
   renderModals(me, isHost);
   updateTurnVisualCues(me);
 
@@ -500,6 +623,43 @@ function renderLogAndChat() {
   chatEl.scrollTop = chatEl.scrollHeight;
 }
 
+function renderScoreboard() {
+  const el = document.getElementById('scoreboardList');
+  const tag = document.getElementById('scoreboardAliveTag');
+  if (!el || !roomState) return;
+  const aliveCount = roomState.players.filter(p => p.alive).length;
+  const totalCount = roomState.players.length;
+  if (tag) tag.textContent = `เหลือ ${aliveCount}/${totalCount}`;
+
+  const sorted = [...roomState.players].sort((a, b) => {
+    if ((b.wins || 0) !== (a.wins || 0)) return (b.wins || 0) - (a.wins || 0);
+    if (a.alive !== b.alive) return a.alive ? -1 : 1;
+    if ((b.eliminations || 0) !== (a.eliminations || 0)) return (b.eliminations || 0) - (a.eliminations || 0);
+    return b.coins - a.coins;
+  });
+
+  el.innerHTML = sorted.map((p, idx) => `
+    <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border ${
+      p.id === myPlayerId
+        ? 'bg-amber-500/15 border-amber-400/40'
+        : p.alive
+          ? 'bg-slate-900/70 border-white/10'
+          : 'bg-slate-950/50 border-white/5 opacity-60'
+    }">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="text-[11px] font-black w-4 text-center ${idx === 0 ? 'text-amber-300' : 'text-slate-400'}">${idx + 1}</span>
+        <div class="min-w-0">
+          <div class="font-bold text-[11px] text-white truncate">${p.name}</div>
+          <div class="text-[9px] text-slate-400">${p.alive ? 'กำลังสู้' : 'แพ้แล้ว'} • กำจัด ${p.eliminations || 0}</div>
+        </div>
+      </div>
+      <div class="shrink-0 text-right">
+        <div class="text-xs font-black text-amber-300">${p.wins || 0} <span class="text-[9px] font-normal text-amber-200/75">ชนะ</span></div>
+      </div>
+    </div>
+  `).join('');
+}
+
 function renderModals(me, isHost) {
   // Lose Influence Modal
   const loseModal = document.getElementById('loseCardModal');
@@ -548,6 +708,7 @@ function renderModals(me, isHost) {
     document.getElementById('gameOverSubtitle').textContent =
       `${winner ? winner.name : 'ผู้ชนะ'} เป็นผู้รอดชีวิตคนสุดท้าย`;
     document.getElementById('btnHostRestart').classList.toggle('hidden', !isHost);
+    document.getElementById('btnHostToLobby').classList.toggle('hidden', !isHost);
     document.getElementById('guestWaitRestart').classList.toggle('hidden', isHost);
     goModal.classList.remove('hidden');
   } else {
@@ -635,6 +796,7 @@ socket.on('room_state', (data) => {
 });
 
 socket.on('sfx', (name) => SFX.play(name));
+socket.on('finisher', (data) => showFinisherOverlay(data));
 
 window.addEventListener('DOMContentLoaded', () => {
   // Build rules list
@@ -699,6 +861,37 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnAddBot').addEventListener('click', () => socket.emit('add_bot'));
   document.getElementById('btnHostStart').addEventListener('click', () => socket.emit('start_game'));
   document.getElementById('btnHostRestart').addEventListener('click', () => socket.emit('start_game'));
+  document.getElementById('btnHostToLobby').addEventListener('click', () => socket.emit('return_to_lobby'));
+  document.getElementById('btnBackLobby').addEventListener('click', () => {
+    if (!roomState) return;
+    if (roomState.phase === 'LOBBY') {
+      socket.emit('leave_room');
+      roomState = null;
+      myPlayerId = null;
+      lastCueKey = null;
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('gameTable').classList.add('hidden');
+      document.getElementById('homeScreen').classList.remove('hidden');
+      document.getElementById('roomCodeBadge').classList.add('hidden');
+      document.getElementById('aliveCounterPill').classList.add('hidden');
+      document.getElementById('btnBackLobby').classList.add('hidden');
+      document.getElementById('headerStatus').textContent = 'เชื่อมต่อออนไลน์พร้อมเล่น';
+    } else if (roomState.hostId === myPlayerId) {
+      socket.emit('return_to_lobby');
+    } else {
+      socket.emit('leave_room');
+      roomState = null;
+      myPlayerId = null;
+      lastCueKey = null;
+      document.getElementById('gameTable').classList.add('hidden');
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('homeScreen').classList.remove('hidden');
+      document.getElementById('roomCodeBadge').classList.add('hidden');
+      document.getElementById('aliveCounterPill').classList.add('hidden');
+      document.getElementById('btnBackLobby').classList.add('hidden');
+      document.getElementById('headerStatus').textContent = 'เชื่อมต่อออนไลน์พร้อมเล่น';
+    }
+  });
 
   document.querySelectorAll('[data-action]').forEach(btn => {
     btn.addEventListener('click', () => {
