@@ -23,6 +23,8 @@ let roomState = null;
 let exchangeSelected = [];
 let timerInterval = null;
 let lastPhase = null;
+let lastCueKey = null;
+let popupTimer = null;
 
 // Web Audio SFX
 const SFX = (() => {
@@ -62,6 +64,8 @@ const SFX = (() => {
       else if (name === 'block') { tone(440, 0.12, 'square', 0.05); tone(330, 0.18, 'square', 0.05, 0.09); }
       else if (name === 'lose') { tone(260, 0.18, 'sawtooth', 0.07); tone(180, 0.28, 'sawtooth', 0.08, 0.14); }
       else if (name === 'win') { tone(523, 0.15, 'triangle', 0.09); tone(659, 0.15, 'triangle', 0.09, 0.12); tone(784, 0.2, 'triangle', 0.1, 0.24); tone(1046, 0.35, 'triangle', 0.1, 0.38); }
+      else if (name === 'turn') { tone(587, 0.11, 'triangle', 0.09, 0); tone(880, 0.18, 'triangle', 0.09, 0.09); }
+      else if (name === 'alert') { tone(520, 0.1, 'sawtooth', 0.06, 0); tone(660, 0.12, 'sawtooth', 0.06, 0.08); }
     }
   };
 })();
@@ -72,6 +76,123 @@ function showToast(msg) {
   el.classList.remove('hidden');
   clearTimeout(el._t);
   el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+function showTurnPopup(title, subtitle, mode = 'turn') {
+  const popup = document.getElementById('turnPopup');
+  const iconWrap = document.getElementById('turnPopupIconWrap');
+  const iconEl = document.getElementById('turnPopupIcon');
+  const titleEl = document.getElementById('turnPopupTitle');
+  const subEl = document.getElementById('turnPopupSub');
+  if (!popup) return;
+
+  const isAlert = mode === 'alert';
+  popup.className = `pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 px-6 py-3.5 rounded-2xl border shadow-2xl backdrop-blur-md flex items-center gap-3 max-w-[92vw] ${
+    isAlert
+      ? 'bg-red-950/92 border-red-400/70 text-red-100'
+      : 'bg-amber-950/92 border-amber-400/80 text-amber-100'
+  }`;
+  iconWrap.className = `w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+    isAlert ? 'bg-red-500/25 text-red-300' : 'bg-amber-500/25 text-amber-300'
+  }`;
+  iconEl.setAttribute('data-lucide', isAlert ? 'shield-alert' : 'crown');
+  titleEl.textContent = title;
+  subEl.textContent = subtitle;
+
+  // Restart CSS animation
+  popup.classList.remove('turn-popup-active');
+  void popup.offsetWidth;
+  popup.classList.add('turn-popup-active');
+
+  clearTimeout(popupTimer);
+  popupTimer = setTimeout(() => {
+    popup.classList.add('hidden');
+    popup.classList.remove('turn-popup-active');
+  }, 2150);
+
+  if (window.lucide) lucide.createIcons();
+}
+
+function updateTurnVisualCues(me) {
+  const glow = document.getElementById('screenGlow');
+  const dash = document.getElementById('myDashboard');
+  const stageCard = document.getElementById('stageCard');
+  if (!glow || !dash || !stageCard) return;
+
+  const isLobbyOrOver = !roomState || roomState.phase === 'LOBBY' || roomState.phase === 'GAME_OVER';
+  if (isLobbyOrOver || !me || !me.alive) {
+    glow.className = 'pointer-events-none fixed inset-0 z-40 transition-opacity duration-300 opacity-0';
+    dash.classList.remove('dashboard-my-turn');
+    stageCard.classList.remove('stage-needs-decision');
+    lastCueKey = null;
+    return;
+  }
+
+  const p = roomState.pending;
+  const isMyTurn = roomState.phase === 'TURN_SELECT' && roomState.currentPlayerId === myPlayerId;
+  const mustDecideReaction = Boolean(
+    p &&
+    ['ACTION_CHALLENGE', 'BLOCK_WINDOW', 'BLOCK_CHALLENGE'].includes(roomState.phase) &&
+    p.eligibleIds.includes(myPlayerId) &&
+    !p.passedIds.includes(myPlayerId)
+  );
+  const mustLoseCard = roomState.phase === 'LOSE_INFLUENCE' && roomState.loseInfluence?.playerId === myPlayerId;
+  const mustExchange = roomState.phase === 'EXCHANGE_CHOICE' && Boolean(roomState.exchange);
+
+  // Dashboard & Stage animated highlights
+  dash.classList.toggle('dashboard-my-turn', isMyTurn);
+  stageCard.classList.toggle('stage-needs-decision', mustDecideReaction);
+
+  // Screen edge glow
+  if (mustDecideReaction || mustLoseCard) {
+    glow.className = 'pointer-events-none fixed inset-0 z-40 transition-opacity duration-300 opacity-100 screen-glow-alert';
+  } else if (isMyTurn || mustExchange) {
+    glow.className = 'pointer-events-none fixed inset-0 z-40 transition-opacity duration-300 opacity-100 screen-glow-turn';
+  } else {
+    glow.className = 'pointer-events-none fixed inset-0 z-40 transition-opacity duration-300 opacity-0';
+  }
+
+  // Build unique cue key so popup triggers once per new decision/turn
+  let cueKey = null;
+  if (isMyTurn) {
+    cueKey = `turn_${roomState.turnNumber}`;
+    if (cueKey !== lastCueKey) {
+      SFX.play('turn');
+      if (me.coins >= 10) {
+        showTurnPopup('ถึงตาคุณแล้ว! บังคับรัฐประหาร!', 'คุณมี 10 เหรียญขึ้นไป เลือกปุ่ม "รัฐประหาร"', 'alert');
+      } else {
+        showTurnPopup('ถึงตาของคุณแล้ว!', 'เลือกแอ็กชันจากแผงคำสั่งด้านล่าง', 'turn');
+      }
+    }
+  } else if (mustDecideReaction) {
+    const labelMap = {
+      ACTION_CHALLENGE: ['ถึงคิวตัดสินใจ!', 'จะจับโกหก (Challenge) หรือปล่อยผ่าน?'],
+      BLOCK_WINDOW: ['มีแอ็กชันพุ่งเข้ามา!', 'คุณสามารถบล็อกหรือยอมให้ทำได้'],
+      BLOCK_CHALLENGE: ['มีคนประกาศบล็อก!', 'จะจับโกหกคนบล็อก หรือยอมรับ?']
+    };
+    const [t, s] = labelMap[roomState.phase] || ['ถึงคิวตัดสินใจ!', 'เลือกการตอบสนองของคุณ'];
+    cueKey = `react_${roomState.turnNumber}_${roomState.phase}_${p.actorId}_${p.blockId || ''}`;
+    if (cueKey !== lastCueKey) {
+      SFX.play('alert');
+      showTurnPopup(t, s, 'alert');
+    }
+  } else if (mustLoseCard) {
+    cueKey = `lose_${roomState.turnNumber}`;
+    if (cueKey !== lastCueKey) {
+      SFX.play('alert');
+      showTurnPopup('ต้องเสียอิทธิพล 1 ใบ!', 'เลือกการ์ด 1 ใบในหน้าต่างที่เปิดอยู่', 'alert');
+    }
+  } else if (mustExchange) {
+    cueKey = `ex_${roomState.turnNumber}`;
+    if (cueKey !== lastCueKey) {
+      SFX.play('turn');
+      showTurnPopup('เลือกการ์ดจากกองกลาง', 'เลือกการ์ดที่ต้องการเก็บไว้บนมือ', 'turn');
+    }
+  } else {
+    cueKey = `wait_${roomState.turnNumber}_${roomState.phase}`;
+  }
+
+  lastCueKey = cueKey;
 }
 
 function getMe() {
@@ -121,6 +242,7 @@ function render() {
   if (isLobby) {
     document.getElementById('headerStatus').textContent = `ห้องรอ • ${roomState.players.length}/6 คน`;
     renderLobby(isHost);
+    updateTurnVisualCues(me);
     if (window.lucide) lucide.createIcons();
     return;
   }
@@ -133,6 +255,7 @@ function render() {
   renderMyDashboard(me);
   renderLogAndChat();
   renderModals(me, isHost);
+  updateTurnVisualCues(me);
 
   if (roomState.phase === 'GAME_OVER' && lastPhase !== 'GAME_OVER') {
     if (roomState.winnerId === myPlayerId && window.confetti) {
@@ -261,13 +384,13 @@ function renderStage(me) {
 
     const btnC = document.createElement('button');
     btnC.type = 'button';
-    btnC.className = 'px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition';
+    btnC.className = 'reaction-bounce px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-lg shadow-red-600/30 transition';
     btnC.innerHTML = `<i data-lucide="shield-alert" class="w-4 h-4"></i> ${label}`;
     btnC.addEventListener('click', () => socket.emit('challenge'));
 
     const btnP = document.createElement('button');
     btnP.type = 'button';
-    btnP.className = 'px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition';
+    btnP.className = 'reaction-bounce px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition';
     btnP.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> ${passLabel}`;
     btnP.addEventListener('click', () => socket.emit('pass'));
 
@@ -279,14 +402,14 @@ function renderStage(me) {
       const owns = hasRole(me, rId);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'px-3.5 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition';
+      btn.className = 'reaction-bounce px-3.5 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition';
       btn.innerHTML = `<i data-lucide="shield" class="w-4 h-4"></i> บล็อกด้วย ${r.th} ${owns ? '(มีจริง)' : '(บลัฟ)'}`;
       btn.addEventListener('click', () => socket.emit('block', { roleId: rId }));
       ctrl.appendChild(btn);
     });
     const btnP = document.createElement('button');
     btnP.type = 'button';
-    btnP.className = 'px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition';
+    btnP.className = 'reaction-bounce px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition';
     btnP.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> ยอมให้ทำ';
     btnP.addEventListener('click', () => socket.emit('pass'));
     ctrl.appendChild(btnP);

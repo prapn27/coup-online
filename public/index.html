@@ -52,6 +52,98 @@
     .action-btn { transition: transform 0.14s ease, border-color 0.15s ease, background-color 0.15s ease; }
     .action-btn:hover:not(:disabled) { transform: translateY(-2px); }
     .action-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+    /* === TURN & DECISION ANIMATIONS === */
+    @keyframes turnPopIn {
+      0% { opacity: 0; transform: translate(-50%, -18px) scale(0.86); }
+      14% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+      24% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -12px) scale(0.95); }
+    }
+    .turn-popup-active {
+      animation: turnPopIn 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes edgeGlowGold {
+      0%, 100% { box-shadow: inset 0 0 0 0 rgba(251, 191, 36, 0); }
+      50% { box-shadow: inset 0 0 38px 4px rgba(251, 191, 36, 0.28); }
+    }
+    @keyframes edgeGlowRed {
+      0%, 100% { box-shadow: inset 0 0 0 0 rgba(239, 68, 68, 0); }
+      50% { box-shadow: inset 0 0 42px 6px rgba(239, 68, 68, 0.34); }
+    }
+    .screen-glow-turn {
+      animation: edgeGlowGold 1.8s ease-in-out infinite;
+    }
+    .screen-glow-alert {
+      animation: edgeGlowRed 1.2s ease-in-out infinite;
+    }
+
+    @keyframes dashboardActive {
+      0%, 100% {
+        border-color: rgba(251, 191, 36, 0.45);
+        box-shadow: 0 0 18px rgba(251, 191, 36, 0.14);
+      }
+      50% {
+        border-color: rgba(251, 191, 36, 0.95);
+        box-shadow: 0 0 34px rgba(251, 191, 36, 0.34);
+      }
+    }
+    .dashboard-my-turn {
+      animation: dashboardActive 1.7s ease-in-out infinite;
+    }
+
+    @keyframes stageAlertPulse {
+      0%, 100% {
+        border-color: rgba(248, 113, 113, 0.55);
+        box-shadow: 0 0 20px rgba(239, 68, 68, 0.18);
+      }
+      50% {
+        border-color: rgba(248, 113, 113, 1);
+        box-shadow: 0 0 38px rgba(239, 68, 68, 0.42);
+      }
+    }
+    .stage-needs-decision {
+      animation: stageAlertPulse 1.15s ease-in-out infinite;
+    }
+
+    @keyframes gentleFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+    .reaction-bounce {
+      animation: gentleFloat 1.1s ease-in-out infinite;
+    }
+    .reaction-bounce:nth-child(2) {
+      animation-delay: 0.18s;
+    }
+    .reaction-bounce:nth-child(3) {
+      animation-delay: 0.36s;
+    }
+
+    @keyframes shakeHint {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-4px); }
+      40% { transform: translateX(4px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+    .banner-shake {
+      animation: shakeHint 0.45s ease-in-out;
+    }
+
+    @keyframes actionReadyGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.0); }
+      50% { box-shadow: 0 0 12px 1px rgba(251, 191, 36, 0.25); }
+    }
+    .action-btn:not(:disabled) {
+      animation: actionReadyGlow 2.1s ease-in-out infinite;
+    }
+    .action-btn:hover:not(:disabled) {
+      animation: none;
+      transform: translateY(-3px) scale(1.02);
+    }
   </style>
 </head>
 <body class="flex flex-col min-h-screen text-slate-100 select-none">
@@ -92,6 +184,20 @@
 
   <!-- TOAST -->
   <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900/95 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-semibold shadow-2xl"></div>
+
+  <!-- SCREEN EDGE GLOW (non-blocking visual cue) -->
+  <div id="screenGlow" class="pointer-events-none fixed inset-0 z-40 transition-opacity duration-300 opacity-0"></div>
+
+  <!-- FLOATING TURN / DECISION POPUP -->
+  <div id="turnPopup" class="hidden pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 px-6 py-3.5 rounded-2xl border shadow-2xl backdrop-blur-md flex items-center gap-3 max-w-[92vw]">
+    <div id="turnPopupIconWrap" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+      <i id="turnPopupIcon" data-lucide="sparkles" class="w-5 h-5"></i>
+    </div>
+    <div class="min-w-0">
+      <div id="turnPopupTitle" class="text-base sm:text-lg font-extrabold tracking-wide leading-tight whitespace-nowrap"></div>
+      <div id="turnPopupSub" class="text-[11px] sm:text-xs opacity-90 truncate"></div>
+    </div>
+  </div>
 
   <main class="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-4 flex flex-col gap-3">
 
@@ -191,7 +297,7 @@
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch">
         <!-- CENTER STAGE -->
-        <div class="lg:col-span-2 glass-panel gold-border rounded-2xl p-4 flex flex-col justify-between min-h-[175px]">
+        <div id="stageCard" class="lg:col-span-2 glass-panel gold-border rounded-2xl p-4 flex flex-col justify-between min-h-[175px] transition-all duration-300">
           <div>
             <div class="flex items-center justify-between gap-2 mb-2">
               <span id="phaseBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">-</span>
@@ -224,7 +330,7 @@
       </div>
 
       <!-- PLAYER DASHBOARD -->
-      <div class="glass-panel rounded-2xl p-3.5 sm:p-4 border border-white/12">
+      <div id="myDashboard" class="glass-panel rounded-2xl p-3.5 sm:p-4 border border-white/12 transition-all duration-300">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <div class="lg:col-span-5 flex flex-col gap-3">
             <div class="flex items-center justify-between gap-2">
