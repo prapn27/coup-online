@@ -767,7 +767,7 @@ function triggerLoseInfluence(room, playerId, reason, onDone, meta = null) {
 
     broadcastRoom(room);
     // Pause slightly so everyone can enjoy the finisher cut-in!
-    return scheduleRoom(room, () => onDone(), isFinalDuel ? 3900 : 3500);
+    return scheduleRoom(room, () => onDone(), isFinalDuel ? 10800 : 10200);
   }
 
   if (player.isBot || !player.connected) {
@@ -777,12 +777,26 @@ function triggerLoseInfluence(room, playerId, reason, onDone, meta = null) {
     player.cards[pick.idx].revealed = true;
     emitSfx(room, 'lose');
     addLog(room, `${player.name} ยอมเสียการ์ด "${ROLE_NAMES_TH[pick.c.role]}" (เหลือ 1 ใบ)`, 'danger');
+    if (meta && meta.effectType) {
+      emitFinisher(room, {
+        attackerName: meta.attackerName || 'ราชสำนัก',
+        victimName: player.name,
+        method: meta.method || reason,
+        cardRole: pick.c.role,
+        cardRoleTh: ROLE_NAMES_TH[pick.c.role],
+        effectType: meta.effectType,
+        isFinalDuel: false,
+        isFirstLoss: true
+      });
+      broadcastRoom(room);
+      return scheduleRoom(room, () => onDone(), 10200);
+    }
     broadcastRoom(room);
     return onDone();
   }
 
   room.phase = 'LOSE_INFLUENCE';
-  room.loseInfluence = { playerId: player.id, reason, onDone };
+  room.loseInfluence = { playerId: player.id, reason, onDone, meta: meta || null };
   room.stage = {
     badge: 'เสียอิทธิพล',
     title: `${player.name} ต้องเลือกการ์ดทิ้ง 1 ใบ`,
@@ -1025,7 +1039,22 @@ io.on('connection', (socket) => {
     addLog(room, `${player.name} ยอมเสียการ์ด "${ROLE_NAMES_TH[card.role]}"`, 'danger');
 
     const done = room.loseInfluence.onDone;
+    const meta = room.loseInfluence.meta;
     room.loseInfluence = null;
+    if (meta && meta.effectType) {
+      emitFinisher(room, {
+        attackerName: meta.attackerName || 'ราชสำนัก',
+        victimName: player.name,
+        method: meta.method || 'เสียอิทธิพล',
+        cardRole: card.role,
+        cardRoleTh: ROLE_NAMES_TH[card.role],
+        effectType: meta.effectType,
+        isFinalDuel: false,
+        isFirstLoss: true
+      });
+      broadcastRoom(room);
+      return scheduleRoom(room, () => { if (typeof done === 'function') done(); }, 10200);
+    }
     broadcastRoom(room);
     if (typeof done === 'function') done();
   });
