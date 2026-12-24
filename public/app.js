@@ -344,12 +344,20 @@ function showFinisherOverlay(data) {
         vTopTag.textContent = isFinal ? 'ศึกตัดสิน • FINAL SHOWDOWN!' : theme.label;
         vTopTag.className = `pointer-events-none fixed top-4 left-4 z-20 px-4 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-[0.18em] border bg-black/75 backdrop-blur-md text-white shadow-xl ${isFinal ? 'border-amber-300 text-amber-200' : theme.border}`;
       }
-      document.getElementById('finisherVideoAttLabel').textContent = isFinal ? '👑 ผู้คว้าชัยชนะสูงสุด' : (isFirstLoss ? 'โจมตีสำเร็จ!' : 'ผู้ปิดฉาก');
       document.getElementById('finisherVideoAttName').textContent = data.attackerName || '-';
       document.getElementById('finisherVideoVicName').textContent = data.victimName || '-';
-      document.getElementById('finisherVideoMethod').textContent = data.method || '';
-      document.getElementById('finisherVideoVerdict').textContent = isFinal ? 'WIN!' : (fxType === 'challenge' ? 'BUSTED!' : (isFirstLoss ? 'HIT!' : 'KO!'));
-      document.getElementById('finisherVideoCard').textContent = `${isFirstLoss ? 'เสียการ์ด' : 'เสียใบสุดท้าย'}: ${data.cardRoleTh || '-'}`;
+      const vBadge = document.getElementById('finisherVideoVerdict');
+      vBadge.textContent = isFinal ? 'WIN' : (fxType === 'challenge' ? 'BUSTED' : (isFirstLoss ? 'HIT' : 'KO'));
+      vBadge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-widest border shrink-0 ${
+        isFinal
+          ? 'bg-amber-400/20 text-amber-200 border-amber-300/60'
+          : (isFirstLoss
+            ? 'bg-slate-800/95 text-sky-200 border-sky-400/40'
+            : (fxType === 'challenge'
+              ? 'bg-red-950/90 text-amber-200 border-red-400/45'
+              : 'bg-rose-950/90 text-rose-200 border-rose-400/40'))
+      }`;
+      document.getElementById('finisherVideoCard').textContent = data.cardRoleTh || '';
 
       SFX.play(isFinal ? 'win' : 'finisher');
       if (isFinal && window.confetti) {

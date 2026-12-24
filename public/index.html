@@ -8,11 +8,14 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <script src="/socket.io/socket.io.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      font-family: 'Inter', 'Sarabun', 'Sukhumvit Set', 'Thonburi', system-ui, -apple-system, sans-serif;
+      font-family: 'Noto Sans Thai', 'Prompt', system-ui, -apple-system, sans-serif;
       background: radial-gradient(circle at 50% 0%, #1c1934 0%, #0d101b 45%, #07080e 100%);
       color: #f1f5f9;
       min-height: 100vh;
@@ -433,33 +436,30 @@
   <!-- ANIME FINISHER CUTSCENE OVERLAY (VIDEO MODE OR 2D FALLBACK — NEVER OVERLAPPING) -->
   <div id="finisherOverlay" class="hidden fixed inset-0 z-[60] flex flex-col items-center justify-center overflow-hidden bg-black/95">
 
-    <!-- MODE A: PURE FULLSCREEN VIDEO CUTSCENE (shown when /assets/videos/<type>.mp4 loads) -->
+    <!-- MODE A: PURE FULLSCREEN VIDEO CUTSCENE (minimal cinema banner) -->
     <div id="finisherVideoWrap" class="hidden relative w-full h-full flex items-center justify-center bg-black">
       <video id="finisherVideo" class="w-full h-full object-contain sm:object-cover" playsinline muted preload="auto"></video>
-      <!-- Top-left minimal label -->
-      <div id="finisherVideoTopTag" class="pointer-events-none fixed top-4 left-4 z-20 px-4 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-[0.18em] border bg-black/75 backdrop-blur-md text-white shadow-xl"></div>
-      <!-- Top-right skip button -->
-      <button id="btnSkipCutscene" type="button" class="fixed top-4 right-4 z-30 px-4 py-1.5 rounded-full bg-black/75 hover:bg-slate-800 border border-white/25 text-white text-xs font-bold backdrop-blur-md transition flex items-center gap-1.5 shadow-xl cursor-pointer">
+      <!-- Top-right subtle skip button -->
+      <button id="btnSkipCutscene" type="button" class="fixed top-4 right-4 z-30 px-3.5 py-1.5 rounded-full bg-[#0d1018]/75 hover:bg-[#171c2b]/90 border border-amber-200/20 text-amber-100/90 text-xs font-medium backdrop-blur-md transition cursor-pointer">
         ข้าม ⏭
       </button>
-      <!-- Sleek lower-third anime battle bar (does not cover center video action) -->
-      <div id="finisherVideoBanner" class="pointer-events-none fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black via-black/80 to-transparent pt-10 pb-5 px-4 sm:px-8">
-        <div class="max-w-5xl mx-auto flex flex-wrap items-end justify-between gap-3">
-          <div class="min-w-0">
-            <div id="finisherVideoAttLabel" class="text-[11px] font-black uppercase tracking-widest text-amber-300"></div>
-            <div class="flex items-center gap-2.5 flex-wrap">
-              <span id="finisherVideoAttName" class="text-xl sm:text-3xl font-black italic text-white drop-shadow-lg"></span>
-              <span class="text-xs sm:text-sm font-black text-red-400">VS</span>
-              <span id="finisherVideoVicName" class="text-lg sm:text-2xl font-bold italic text-slate-300 line-through"></span>
-            </div>
-            <div id="finisherVideoMethod" class="text-xs sm:text-sm text-white/90 mt-0.5"></div>
+      <!-- Hidden compatibility slot (unused) -->
+      <div id="finisherVideoTopTag" class="hidden"></div>
+      <!-- Minimal floating lower-third pill (luxury dark-gold satin) -->
+      <div id="finisherVideoBanner" class="pointer-events-none fixed inset-x-0 bottom-6 z-20 px-4 flex justify-center">
+        <div class="inline-flex items-center gap-3 px-4 py-2 rounded-full bg-[#0d1018]/82 border border-amber-200/25 backdrop-blur-md shadow-[0_10px_34px_rgba(0,0,0,0.65)] max-w-[94vw]" style="font-family: 'Prompt', 'Noto Sans Thai', sans-serif;">
+          <span id="finisherVideoVerdict" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-widest border bg-rose-950/90 text-rose-200 border-rose-400/40 shrink-0">KO</span>
+          <div class="flex items-center gap-2 text-[13px] sm:text-sm min-w-0 truncate">
+            <span id="finisherVideoAttName" class="text-amber-100 font-semibold truncate"></span>
+            <span class="text-amber-300/60 text-xs">→</span>
+            <span id="finisherVideoVicName" class="text-slate-400 line-through truncate font-normal"></span>
           </div>
-          <div class="text-right shrink-0">
-            <div id="finisherVideoVerdict" class="text-3xl sm:text-5xl font-black italic tracking-tight text-white drop-shadow-[0_0_20px_rgba(239,68,68,0.8)] leading-none">KO!</div>
-            <div id="finisherVideoCard" class="mt-1 inline-flex items-center px-2.5 py-0.5 rounded bg-red-600/85 border border-red-300/60 text-white text-[11px] font-bold"></div>
-          </div>
+          <span id="finisherVideoCard" class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/8 border border-white/12 text-slate-200 text-[11px] font-medium shrink-0"></span>
         </div>
       </div>
+      <!-- Hidden compatibility slots -->
+      <span id="finisherVideoAttLabel" class="hidden"></span>
+      <span id="finisherVideoMethod" class="hidden"></span>
     </div>
 
     <!-- MODE B: 2D ANIME CUT-IN FALLBACK (shown ONLY if .mp4 video is missing/fails) -->
