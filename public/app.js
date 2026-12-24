@@ -219,11 +219,118 @@ function showFinisherOverlay(data) {
   vs.classList.add(isFinal ? 'finisher-vs-final' : 'finisher-vs');
   document.body.classList.add('body-shake');
 
+  // Spawn role-specific themed FX around the victim card!
+  spawnRoleFinisherFx(data.effectType || 'coup');
+
   clearTimeout(finisherTimer);
   finisherTimer = setTimeout(() => {
     overlay.classList.add('hidden');
     document.body.classList.remove('body-shake');
+    const fx = document.getElementById('finisherFxLayer');
+    if (fx) fx.innerHTML = '';
   }, dur);
+}
+
+function spawnRoleFinisherFx(type) {
+  const layer = document.getElementById('finisherFxLayer');
+  if (!layer) return;
+  layer.innerHTML = '';
+
+  if (type === 'assassin') {
+    // 8 crimson glowing daggers orbiting and stabbing into the victim!
+    for (let i = 0; i < 8; i++) {
+      const ang = i * 45;
+      const el = document.createElement('div');
+      el.className = 'fx-dagger';
+      el.style.setProperty('--ang', ang + 'deg');
+      el.style.animationDelay = (i * 0.05) + 's';
+      el.innerHTML = `<svg viewBox="0 0 24 58" class="w-full h-full">
+        <path d="M12 58 L7 22 L12 16 L17 22 Z" fill="#f87171" stroke="#fef2f2" stroke-width="1"/>
+        <rect x="4" y="14" width="16" height="4" rx="2" fill="#991b1b"/>
+        <rect x="10" y="2" width="4" height="12" rx="1" fill="#450a0a"/>
+      </svg>`;
+      layer.appendChild(el);
+    }
+    const ring = document.createElement('div');
+    ring.className = 'fx-shock-ring';
+    ring.style.setProperty('--ring-color', '#ef4444');
+    ring.style.animationDelay = '0.7s';
+    layer.appendChild(ring);
+  } else if (type === 'duke') {
+    // Royal purple shockwave + golden tax coin avalanche
+    for (let i = 0; i < 12; i++) {
+      const c = document.createElement('div');
+      c.className = 'fx-coin text-amber-300 font-black text-2xl';
+      c.style.setProperty('--x', ((i - 5.5) * 18) + 'px');
+      c.style.animationDelay = (i * 0.06) + 's';
+      c.innerHTML = '🪙';
+      layer.appendChild(c);
+    }
+    const ring = document.createElement('div');
+    ring.className = 'fx-shock-ring';
+    ring.style.setProperty('--ring-color', '#a855f7');
+    layer.appendChild(ring);
+  } else if (type === 'captain') {
+    // Blue storm shockwave + swirling water/coin blast
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
+      const p = document.createElement('div');
+      p.className = 'fx-petal text-xl';
+      p.style.setProperty('--tx', Math.cos(ang) * 115 + 'px');
+      p.style.setProperty('--ty', Math.sin(ang) * 95 + 'px');
+      p.style.setProperty('--rot', (i * 60) + 'deg');
+      p.style.animationDelay = (i * 0.03) + 's';
+      p.textContent = i % 2 === 0 ? '⚓' : '💰';
+      layer.appendChild(p);
+    }
+    const ring = document.createElement('div');
+    ring.className = 'fx-shock-ring';
+    ring.style.setProperty('--ring-color', '#38bdf8');
+    layer.appendChild(ring);
+  } else if (type === 'ambassador') {
+    // Emerald holographic diplomatic seal rings
+    const seal = document.createElement('div');
+    seal.className = 'fx-seal';
+    seal.innerHTML = `<svg viewBox="0 0 120 120" class="w-40 h-40">
+      <circle cx="60" cy="60" r="50" fill="none" stroke="#34d399" stroke-width="3" stroke-dasharray="10 6"/>
+      <polygon points="60,12 102,60 60,108 18,60" fill="none" stroke="#6ee7b7" stroke-width="2.5"/>
+      <circle cx="60" cy="60" r="26" fill="none" stroke="#a7f3d0" stroke-width="2"/>
+    </svg>`;
+    layer.appendChild(seal);
+  } else if (type === 'contessa') {
+    // Ruby rose petals & royal shield burst
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const p = document.createElement('div');
+      p.className = 'fx-petal text-xl';
+      p.style.setProperty('--tx', Math.cos(ang) * 120 + 'px');
+      p.style.setProperty('--ty', Math.sin(ang) * 100 + 'px');
+      p.style.setProperty('--rot', (i * 90) + 'deg');
+      p.textContent = '🌹';
+      layer.appendChild(p);
+    }
+    const shield = document.createElement('div');
+    shield.className = 'fx-coup-prop text-5xl';
+    shield.textContent = '🛡️';
+    layer.appendChild(shield);
+  } else if (type === 'challenge') {
+    // Giant red BUSTED / โป๊ะแตก! stamp slamming down
+    const st = document.createElement('div');
+    st.className = 'fx-stamp px-4 py-2 rounded-xl border-4 border-red-400 bg-red-950/90 text-red-200 text-2xl sm:text-3xl font-black tracking-wider shadow-2xl whitespace-nowrap';
+    st.textContent = 'โป๊ะแตก!';
+    layer.appendChild(st);
+  } else {
+    // Default COUP: Golden crown slam + golden shockwave
+    const crown = document.createElement('div');
+    crown.className = 'fx-coup-prop text-6xl drop-shadow-2xl';
+    crown.textContent = '👑';
+    layer.appendChild(crown);
+    const ring = document.createElement('div');
+    ring.className = 'fx-shock-ring';
+    ring.style.setProperty('--ring-color', '#fbbf24');
+    ring.style.animationDelay = '0.28s';
+    layer.appendChild(ring);
+  }
 }
 
 function updateTurnVisualCues(me) {

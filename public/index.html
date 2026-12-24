@@ -108,6 +108,92 @@
     .finisher-flash { animation: impactFlash 0.8s ease-out forwards; }
     .body-shake { animation: screenShake 0.45s ease-in-out; }
 
+    /* === ROLE-SPECIFIC FINISHER FX === */
+    @keyframes daggerOrbitStab {
+      0% { opacity: 0; transform: rotate(var(--ang)) translateY(-135px) scale(0.7); }
+      28% { opacity: 1; transform: rotate(var(--ang)) translateY(-110px) scale(1); }
+      50% { opacity: 1; transform: rotate(calc(var(--ang) + 25deg)) translateY(-102px) scale(1.08); }
+      72% { opacity: 1; transform: rotate(calc(var(--ang) + 25deg)) translateY(-16px) scale(1.18); filter: drop-shadow(0 0 12px #ef4444); }
+      100% { opacity: 0; transform: rotate(calc(var(--ang) + 25deg)) translateY(-6px) scale(0.8); }
+    }
+    .fx-dagger {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 24px;
+      height: 58px;
+      margin-left: -12px;
+      margin-top: -29px;
+      transform-origin: center center;
+      animation: daggerOrbitStab 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes coupSlam {
+      0% { opacity: 0; transform: translate(-50%, -210px) scale(1.6) rotate(-8deg); }
+      32% { opacity: 1; transform: translate(-50%, -50%) scale(1.05) rotate(0deg); filter: drop-shadow(0 0 24px #facc15); }
+      44% { transform: translate(-50%, -54%) scale(1.12); }
+      78% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -44%) scale(0.8); }
+    }
+    @keyframes shockRing {
+      0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.2); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(2.6); }
+    }
+    .fx-coup-prop {
+      position: absolute; left: 50%; top: 50%;
+      animation: coupSlam 1.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .fx-shock-ring {
+      position: absolute; left: 50%; top: 50%;
+      width: 120px; height: 120px; border-radius: 9999px;
+      border: 4px solid var(--ring-color, #fbbf24);
+      animation: shockRing 0.95s ease-out forwards;
+    }
+
+    @keyframes coinFall {
+      0% { opacity: 0; transform: translate(var(--x), -160px) rotate(0deg) scale(0.7); }
+      20% { opacity: 1; }
+      80% { opacity: 1; }
+      100% { opacity: 0; transform: translate(var(--x), 140px) rotate(540deg) scale(1); }
+    }
+    .fx-coin {
+      position: absolute; left: 50%; top: 50%;
+      animation: coinFall 1.35s ease-in forwards;
+    }
+
+    @keyframes stampSlam {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(3.2) rotate(-28deg); }
+      26% { opacity: 1; transform: translate(-50%, -50%) scale(0.95) rotate(-12deg); }
+      38% { opacity: 1; transform: translate(-50%, -50%) scale(1.06) rotate(-14deg); }
+      84% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-12deg); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(0.85) rotate(-12deg); }
+    }
+    .fx-stamp {
+      position: absolute; left: 50%; top: 50%;
+      animation: stampSlam 1.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes petalBurst {
+      0% { opacity: 0; transform: translate(0, 0) scale(0.3) rotate(0deg); }
+      25% { opacity: 1; }
+      100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(1.2) rotate(var(--rot)); }
+    }
+    .fx-petal {
+      position: absolute; left: 50%; top: 50%;
+      animation: petalBurst 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes sealSpin {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
+      30% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(160deg); }
+      75% { opacity: 0.9; transform: translate(-50%, -50%) scale(1) rotate(320deg); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.4) rotate(420deg); }
+    }
+    .fx-seal {
+      position: absolute; left: 50%; top: 50%;
+      animation: sealSpin 1.65s ease-in-out forwards;
+    }
+
         .action-btn:hover:not(:disabled) { transform: translateY(-2px); }
     .action-btn:disabled { opacity: 0.38; cursor: not-allowed; }
 
@@ -281,7 +367,8 @@
         <div id="finisherMethod" class="mt-1 px-3 py-1 rounded-lg bg-black/75 border border-white/20 text-xs sm:text-sm font-bold text-amber-200 whitespace-nowrap"></div>
       </div>
 
-      <div id="finisherRightCard" class="w-full sm:w-64 p-5 rounded-2xl border-2 text-center shadow-2xl">
+      <div id="finisherRightCard" class="relative w-full sm:w-64 p-5 rounded-2xl border-2 text-center shadow-2xl overflow-visible">
+        <div id="finisherFxLayer" class="pointer-events-none absolute inset-0 z-20 overflow-visible"></div>
         <div class="text-[11px] font-bold uppercase tracking-wider text-red-300/90 mb-1">ถูกกำจัดออกจากเกม</div>
         <div id="finisherVictimName" class="text-xl sm:text-2xl font-black text-slate-200 line-through truncate"></div>
         <div id="finisherVictimCard" class="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-red-500/20 border border-red-400/40 text-red-200 text-xs font-bold"></div>
