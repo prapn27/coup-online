@@ -164,6 +164,9 @@ function sanitizeRoomForPlayer(room, viewerId) {
       connected: p.connected,
       coins: p.coins,
       alive: p.alive,
+      wins: p.wins || 0,
+      eliminations: p.eliminations || 0,
+      challengesWon: p.challengesWon || 0,
       cards: p.cards.map(c => ({
         revealed: c.revealed,
         role: (c.revealed || p.id === viewerId || room.phase === 'GAME_OVER') ? c.role : null
@@ -182,6 +185,10 @@ function broadcastRoom(room) {
 
 function emitSfx(room, sfx) {
   io.to(room.code).emit('sfx', sfx);
+}
+
+function emitFinisher(room, payload) {
+  io.to(room.code).emit('finisher', payload);
 }
 
 // =========================================================
@@ -223,6 +230,9 @@ function checkWinCondition(room) {
     room.pending = null;
     room.loseInfluence = null;
     room.exchange = null;
+    if (alive[0]) {
+      alive[0].wins = (alive[0].wins || 0) + 1;
+    }
     const winnerName = alive[0] ? alive[0].name : 'ไม่มีผู้ชนะ';
     room.stage = {
       badge: 'จบเกม',
@@ -560,6 +570,7 @@ function handleChallenge(room, challengerId, kind) {
   const hasCard = playerHasRole(accused, claimedRole);
   if (hasCard) {
     // Truth! Swap accused card, challenger loses influence
+    accused.challengesWon = (accused.challengesWon || 0) + 1;
     const cardObj = accused.cards.find(c => !c.revealed && c.role === claimedRole);
     if (cardObj) {
       returnCardToDeck(room, cardObj.role);
@@ -587,10 +598,11 @@ function handleChallenge(room, challengerId, kind) {
           addLog(room, `การบล็อกของ ${accused.name} มีผล! แอ็กชันถูกยกเลิก`, 'block');
           scheduleRoom(room, () => nextTurn(room), 900);
         }
-      });
+      }, { attackerName: accused.name, attackerId: accused.id, method: `จับโกหกพลาด (${ROLE_NAMES_TH[claimedRole]})` });
     }, 1100);
   } else {
     // Bluff caught!
+    challenger.challengesWon = (challenger.challengesWon || 0) + 1;
     if (kind === 'action' && p.actionId === 'assassinate') {
       accused.coins += 3;
     }
@@ -611,7 +623,7 @@ function handleChallenge(room, challengerId, kind) {
           addLog(room, `การบล็อกล้มเหลว! แอ็กชันของ ${room.players.find(x => x.id === p.actorId).name} ทำงานตามปกติ`, 'action');
           scheduleRoom(room, () => resolveAction(room), 800);
         }
-      });
+      }, { attackerName: challenger.name, attackerId: challenger.id, method: `จับโป๊ะ ${ROLE_NAMES_TH[claimedRole]}!` });
     }, 1100);
   }
 }
@@ -679,7 +691,7 @@ function resolveAction(room) {
       triggerLoseInfluence(room, target.id, `ถูก ${actor.name} ${label}`, () => {
         if (checkWinCondition(room)) return;
         scheduleRoom(room, () => nextTurn(room), 800);
-      });
+      }, { attackerName: actor.name, attackerId: actor.id, method: label });
     }, 750);
     return;
   }
@@ -719,7 +731,7 @@ function resolveAction(room) {
   }
 }
 
-function triggerLoseInfluence(room, playerId, reason, onDone) {
+function triggerLoseInfluence(room, playerId, reason, onDone, meta = null) {
   const player = room.players.find(p => p.id === playerId);
   if (!player) return onDone();
 
@@ -735,8 +747,26 @@ function triggerLoseInfluence(room, playerId, reason, onDone) {
     player.alive = false;
     emitSfx(room, 'lose');
     addLog(room, `${player.name} หงาย "${ROLE_NAMES_TH[only.c.role]}" และถูกกำจัดออกจากเกม!`, 'danger');
+
+    // Track elimination & emit dramatic finisher overlay!
+    const attacker = meta && meta.attackerId ? room.players.find(p => p.id === meta.attackerId) : null;
+    if (attacker && attacker.id !== player.id) {
+      attacker.eliminations = (attacker.eliminations || 0) + 1;
+    }
+    const remaining = alivePlayers(room);
+    const isFinalDuel = remaining.length === 1;
+    emitFinisher(room, {
+      attackerName: meta?.attackerName || (remaining[0] ? remaining[0].name : 'ราชสำนัก'),
+      victimName: player.name,
+      method: meta?.method || reason,
+      cardRole: only.c.role,
+      cardRoleTh: ROLE_NAMES_TH[only.c.role],
+      isFinalDuel
+    });
+
     broadcastRoom(room);
-    return onDone();
+    // Pause slightly so everyone can enjoy the finisher cut-in!
+    return scheduleRoom(room, () => onDone(), isFinalDuel ? 3200 : 2500);
   }
 
   if (player.isBot || !player.connected) {
@@ -850,6 +880,9 @@ io.on('connection', (socket) => {
         connected: true,
         coins: 2,
         alive: true,
+      wins: 0,
+      eliminations: 0,
+      challengesWon: 0,
         cards: []
       }],
       pending: null,
@@ -897,6 +930,9 @@ io.on('connection', (socket) => {
       connected: true,
       coins: 2,
       alive: true,
+      wins: 0,
+      eliminations: 0,
+      challengesWon: 0,
       cards: []
     });
 
@@ -923,6 +959,9 @@ io.on('connection', (socket) => {
       connected: true,
       coins: 2,
       alive: true,
+      wins: 0,
+      eliminations: 0,
+      challengesWon: 0,
       cards: []
     });
     broadcastRoom(room);
@@ -1016,6 +1055,65 @@ io.on('connection', (socket) => {
     room.stage = { badge: 'เปลี่ยนการ์ด', title: `${player.name} เปลี่ยนการ์ดเสร็จสิ้น`, subtitle: 'กำลังเข้าสู่เทิร์นถัดไป...' };
     broadcastRoom(room);
     scheduleRoom(room, () => nextTurn(room), 800);
+  });
+
+  socket.on('return_to_lobby', () => {
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    if (room.hostId !== currentPlayerId) return;
+    clearRoomTimers(room);
+    room.phase = 'LOBBY';
+    room.pending = null;
+    room.loseInfluence = null;
+    room.exchange = null;
+    room.winnerId = null;
+    room.players.forEach(p => {
+      p.alive = true;
+      p.coins = 2;
+      p.cards = [];
+    });
+    room.stage = { badge: 'ห้องรอ', title: 'รอผู้เล่นเข้าร่วม', subtitle: 'แชร์รหัสห้องให้เพื่อน แล้วกดเริ่มเกม' };
+    addLog(room, 'หัวหน้าห้องพากลับสู่หน้าห้องรอ (Lobby)', 'normal');
+    broadcastRoom(room);
+  });
+
+  socket.on('leave_room', () => {
+    if (!currentRoomCode || !currentPlayerId) return;
+    const room = rooms.get(currentRoomCode);
+    const oldCode = currentRoomCode;
+    const oldPid = currentPlayerId;
+    socket.leave(oldCode);
+    currentRoomCode = null;
+    currentPlayerId = null;
+    if (!room) return;
+
+    const player = room.players.find(p => p.id === oldPid);
+    if (!player) return;
+
+    if (room.phase === 'LOBBY') {
+      room.players = room.players.filter(p => p.id !== oldPid);
+    } else {
+      player.connected = false;
+      player.socketId = null;
+      addLog(room, `${player.name} ออกจากห้องกลับหน้าแรก (AI จะเล่นแทนชั่วคราว)`, 'normal');
+      if (room.pending && room.pending.eligibleIds.includes(player.id)) {
+        handlePass(room, player.id);
+      }
+      if (room.phase === 'TURN_SELECT' && room.players[room.currentIdx]?.id === player.id) {
+        scheduleRoom(room, () => aiTakeTurn(room, player), 600);
+      }
+    }
+
+    const remainingHumans = room.players.filter(p => !p.isBot && (room.phase === 'LOBBY' || p.connected));
+    if (remainingHumans.length === 0) {
+      clearRoomTimers(room);
+      rooms.delete(oldCode);
+      return;
+    }
+    if (room.hostId === oldPid) {
+      room.hostId = remainingHumans[0].id;
+    }
+    broadcastRoom(room);
   });
 
   socket.on('send_chat', ({ text }) => {
