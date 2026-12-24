@@ -767,7 +767,7 @@ function triggerLoseInfluence(room, playerId, reason, onDone, meta = null) {
 
     broadcastRoom(room);
     // Pause slightly so everyone can enjoy the finisher cut-in!
-    return scheduleRoom(room, () => onDone(), isFinalDuel ? 3200 : 2500);
+    return scheduleRoom(room, () => onDone(), isFinalDuel ? 3900 : 3500);
   }
 
   if (player.isBot || !player.connected) {
