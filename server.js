@@ -598,7 +598,7 @@ function handleChallenge(room, challengerId, kind) {
           addLog(room, `การบล็อกของ ${accused.name} มีผล! แอ็กชันถูกยกเลิก`, 'block');
           scheduleRoom(room, () => nextTurn(room), 900);
         }
-      }, { attackerName: accused.name, attackerId: accused.id, method: `จับโกหกพลาด (${ROLE_NAMES_TH[claimedRole]})` });
+      }, { attackerName: accused.name, attackerId: accused.id, method: `จับโกหกพลาด (${ROLE_NAMES_TH[claimedRole]})`, effectType: claimedRole || 'challenge' });
     }, 1100);
   } else {
     // Bluff caught!
@@ -623,7 +623,7 @@ function handleChallenge(room, challengerId, kind) {
           addLog(room, `การบล็อกล้มเหลว! แอ็กชันของ ${room.players.find(x => x.id === p.actorId).name} ทำงานตามปกติ`, 'action');
           scheduleRoom(room, () => resolveAction(room), 800);
         }
-      }, { attackerName: challenger.name, attackerId: challenger.id, method: `จับโป๊ะ ${ROLE_NAMES_TH[claimedRole]}!` });
+      }, { attackerName: challenger.name, attackerId: challenger.id, method: `จับโป๊ะ ${ROLE_NAMES_TH[claimedRole]}!`, effectType: 'challenge' });
     }, 1100);
   }
 }
@@ -691,7 +691,7 @@ function resolveAction(room) {
       triggerLoseInfluence(room, target.id, `ถูก ${actor.name} ${label}`, () => {
         if (checkWinCondition(room)) return;
         scheduleRoom(room, () => nextTurn(room), 800);
-      }, { attackerName: actor.name, attackerId: actor.id, method: label });
+      }, { attackerName: actor.name, attackerId: actor.id, method: label, effectType: p.actionId === 'assassinate' ? 'assassin' : 'coup' });
     }, 750);
     return;
   }
@@ -761,6 +761,7 @@ function triggerLoseInfluence(room, playerId, reason, onDone, meta = null) {
       method: meta?.method || reason,
       cardRole: only.c.role,
       cardRoleTh: ROLE_NAMES_TH[only.c.role],
+      effectType: meta?.effectType || 'coup',
       isFinalDuel
     });
 
