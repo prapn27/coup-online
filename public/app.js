@@ -155,13 +155,13 @@ function showTurnPopup(title, subtitle, mode = 'turn') {
 let finisherTimer = null;
 let finisherBeatTimer = null;
 const CUTIN_THEME = {
-  assassin:   { color: '#ef4444', border: 'border-red-500',     kanji: '暗殺!!', sub: 'ASSASSINATION', label: '暗殺 • ASSASSINATION', img: '/assets/assassin.jpg',   eyeY: '26%', grad: 'from-black via-red-950/80 to-transparent' },
-  coup:       { color: '#facc15', border: 'border-amber-400',   kanji: '粛清!!', sub: 'COUP D’ÉTAT',   label: '粛清 • COUP D’ÉTAT',   img: '/assets/duke.jpg',       eyeY: '28%', grad: 'from-black via-amber-950/75 to-transparent' },
-  duke:       { color: '#a855f7', border: 'border-purple-400',  kanji: '課税!!', sub: 'ROYAL DECREE',  label: '課税 • ROYAL DECREE',  img: '/assets/duke.jpg',       eyeY: '28%', grad: 'from-black via-purple-950/80 to-transparent' },
-  captain:    { color: '#38bdf8', border: 'border-sky-400',     kanji: '強奪!!', sub: 'PLUNDER',       label: '強奪 • PLUNDER',       img: '/assets/captain.jpg',    eyeY: '23%', grad: 'from-black via-sky-950/80 to-transparent' },
-  ambassador: { color: '#34d399', border: 'border-emerald-400', kanji: '外交!!', sub: 'EXCHANGE',      label: '外交 • EXCHANGE',      img: '/assets/ambassador.jpg', eyeY: '26%', grad: 'from-black via-emerald-950/80 to-transparent' },
-  contessa:   { color: '#fb7185', border: 'border-rose-400',    kanji: '反撃!!', sub: 'COUNTER',       label: '反撃 • COUNTER',       img: '/assets/contessa.jpg',   eyeY: '36%', grad: 'from-black via-rose-950/80 to-transparent' },
-  challenge:  { color: '#f87171', border: 'border-red-400',     kanji: '看破!!', sub: 'BUSTED!',       label: '看破 • BUSTED!',       img: '/assets/ambassador.jpg', eyeY: '26%', grad: 'from-black via-red-950/85 to-transparent' }
+  assassin:   { color: '#ef4444', border: 'border-red-500',     title: 'ลอบสังหาร!!',  sub: 'ASSASSINATION', label: 'ลอบสังหาร • ASSASSINATION', img: '/assets/assassin.jpg',   video: '/assets/videos/assassin.mp4',   eyeY: '26%', grad: 'from-black via-red-950/80 to-transparent' },
+  coup:       { color: '#facc15', border: 'border-amber-400',   title: 'รัฐประหาร!!',  sub: 'COUP D’ÉTAT',   label: 'รัฐประหาร • COUP D’ÉTAT',   img: '/assets/duke.jpg',       video: '/assets/videos/coup.mp4',       eyeY: '28%', grad: 'from-black via-amber-950/75 to-transparent' },
+  duke:       { color: '#a855f7', border: 'border-purple-400',  title: 'เก็บภาษี!!',   sub: 'ROYAL DECREE',  label: 'ดยุค • ROYAL DECREE',       img: '/assets/duke.jpg',       video: '/assets/videos/duke.mp4',       eyeY: '28%', grad: 'from-black via-purple-950/80 to-transparent' },
+  captain:    { color: '#38bdf8', border: 'border-sky-400',     title: 'ปล้นสะดม!!',   sub: 'PLUNDER',       label: 'กัปตัน • PLUNDER',          img: '/assets/captain.jpg',    video: '/assets/videos/captain.mp4',    eyeY: '23%', grad: 'from-black via-sky-950/80 to-transparent' },
+  ambassador: { color: '#34d399', border: 'border-emerald-400', title: 'สับเปลี่ยน!!', sub: 'EXCHANGE',      label: 'ทูต • EXCHANGE',            img: '/assets/ambassador.jpg', video: '/assets/videos/ambassador.mp4', eyeY: '26%', grad: 'from-black via-emerald-950/80 to-transparent' },
+  contessa:   { color: '#fb7185', border: 'border-rose-400',    title: 'ปัดป้อง!!',    sub: 'COUNTER',       label: 'เคาน์เตส • COUNTER',        img: '/assets/contessa.jpg',   video: '/assets/videos/contessa.mp4',   eyeY: '36%', grad: 'from-black via-rose-950/80 to-transparent' },
+  challenge:  { color: '#f87171', border: 'border-red-400',     title: 'จับโป๊ะ!!',    sub: 'BUSTED!',       label: 'จับโกหกสำเร็จ • BUSTED!',   img: '/assets/ambassador.jpg', video: '/assets/videos/challenge.mp4',  eyeY: '26%', grad: 'from-black via-red-950/85 to-transparent' }
 };
 
 function showFinisherOverlay(data) {
@@ -194,13 +194,30 @@ function showFinisherOverlay(data) {
 
   overlay.style.setProperty('--accent', isFinal ? '#facc15' : theme.color);
 
-  // BEAT 1: Japanese Anime Eye Close-Up Cut-In!
+  // Optional animated anime video cutscene (plays if /assets/videos/<role>.mp4 exists)
+  const videoWrap = document.getElementById('finisherVideoWrap');
+  const videoEl = document.getElementById('finisherVideo');
+  if (videoWrap && videoEl && theme.video) {
+    videoWrap.classList.add('hidden');
+    videoEl.pause();
+    videoEl.oncanplay = () => {
+      videoWrap.classList.remove('hidden');
+      videoEl.play().catch(() => {});
+    };
+    videoEl.onerror = () => {
+      videoWrap.classList.add('hidden');
+    };
+    videoEl.src = theme.video;
+    videoEl.load();
+  }
+
+  // BEAT 1: Anime Eye Close-Up Cut-In!
   SFX.play('eye');
   if (eyeImg) {
     eyeImg.src = theme.img;
     eyeImg.style.objectPosition = `50% ${theme.eyeY || '26%'}`;
   }
-  if (eyeKanji) eyeKanji.textContent = isFinal ? '決着!!' : theme.kanji;
+  if (eyeKanji) eyeKanji.textContent = isFinal ? 'ปิดฉากศึก!!' : theme.title;
   if (eyeSub) eyeSub.textContent = isFinal ? 'FINAL SHOWDOWN' : theme.sub;
   if (eyeCutin) {
     eyeCutin.className = `absolute top-1/2 inset-x-0 h-36 sm:h-44 overflow-hidden border-y-4 z-40 shadow-2xl bg-black ${isFinal ? 'border-amber-400' : theme.border}`;
@@ -226,7 +243,7 @@ function showFinisherOverlay(data) {
       confetti({ particleCount: isFinal ? 130 : 85, spread: 88, origin: { y: 0.55 } });
     }
 
-    topTag.textContent = isFinal ? '決着 • FINAL SHOWDOWN!' : theme.label;
+    topTag.textContent = isFinal ? 'ศึกตัดสิน • FINAL SHOWDOWN!' : theme.label;
     topTag.className = `mx-auto mb-1 px-6 py-1.5 rounded-full text-xs sm:text-sm font-black uppercase tracking-[0.2em] border-2 bg-black/85 shadow-2xl ${isFinal ? 'border-amber-300 text-amber-200' : theme.border + ' text-white'}`;
 
     leftCard.className = `relative h-32 sm:h-40 w-full overflow-hidden rounded-xl border-y-4 shadow-2xl bg-slate-900 ${isFinal ? 'border-amber-400' : theme.border}`;
@@ -269,6 +286,8 @@ function showFinisherOverlay(data) {
     document.body.classList.remove('body-shake');
     if (fxLayer) fxLayer.innerHTML = '';
     if (slashSlot) slashSlot.innerHTML = '';
+    if (videoEl) { videoEl.pause(); videoEl.removeAttribute('src'); }
+    if (videoWrap) videoWrap.classList.add('hidden');
   }, totalDur);
 }
 
@@ -584,19 +603,28 @@ function renderOpponents() {
     const isCur = roomState.currentPlayerId === op.id && roomState.phase !== 'GAME_OVER';
     const isTarget = roomState.pending && roomState.pending.targetId === op.id;
     const ringCls = !op.alive
-      ? 'opacity-50 border-white/5'
+      ? 'bg-slate-950/75 border-red-900/50 opacity-55 grayscale-[65%]'
       : isCur
-        ? 'border-amber-400 pulse-ring bg-slate-900/95'
+        ? 'border-amber-400 pulse-ring bg-amber-950/25 shadow-lg shadow-amber-500/15'
         : isTarget
-          ? 'border-red-500/80 ring-1 ring-red-500/50'
-          : 'border-white/10';
+          ? 'border-red-500 ring-2 ring-red-500/60 bg-red-950/20'
+          : 'border-emerald-400/45 bg-slate-900/90 shadow-lg shadow-emerald-950/30';
+
+    const statusBadge = !op.alive
+      ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-600/25 border border-red-500/50 text-red-300 text-[9px] font-extrabold"><i data-lucide="skull" class="w-2.5 h-2.5"></i> ตกรอบ</span>'
+      : isCur
+        ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-400/25 border border-amber-300/60 text-amber-200 text-[9px] font-extrabold"><span class="w-1.5 h-1.5 rounded-full bg-amber-300 animate-ping"></span> ตาเดิน</span>'
+        : '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[9px] font-extrabold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> ยังอยู่</span>';
 
     const cardsHtml = op.cards.map(c => {
       if (c.revealed && c.role) {
         const r = ROLES[c.role];
         return `
-          <div class="relative rounded-lg overflow-hidden border ${r.border} aspect-[3/4] card-dead">
+          <div class="relative rounded-lg overflow-hidden border border-red-800/70 aspect-[3/4] card-dead">
             <img src="${r.img}" alt="${r.en}" class="w-full h-full object-cover" />
+            <div class="absolute inset-0 bg-red-950/35 flex items-center justify-center">
+              <span class="px-1.5 py-0.5 rounded bg-red-600/90 text-white text-[9px] font-black tracking-wider shadow">เสียแล้ว</span>
+            </div>
             <div class="absolute inset-x-0 bottom-0 bg-black/85 px-1 py-0.5 text-center">
               <div class="text-[9px] font-bold text-slate-300 truncate line-through">${r.th}</div>
             </div>
@@ -604,21 +632,30 @@ function renderOpponents() {
         `;
       }
       return `
-        <div class="card-back rounded-lg aspect-[3/4] flex flex-col items-center justify-center p-1">
-          <i data-lucide="crown" class="w-4 h-4 text-amber-400/55"></i>
-          <span class="text-[8px] tracking-widest text-amber-300/45 mt-1 font-bold">COUP</span>
+        <div class="card-back rounded-lg aspect-[3/4] flex flex-col items-center justify-center p-1 border border-emerald-400/25">
+          <i data-lucide="crown" class="w-4 h-4 text-amber-400/65"></i>
+          <span class="text-[8px] tracking-widest text-amber-300/55 mt-1 font-bold">COUP</span>
         </div>
       `;
     }).join('');
 
     return `
-      <div class="glass-panel rounded-xl p-2.5 border transition ${ringCls}">
+      <div class="relative glass-panel rounded-xl p-2.5 border-2 transition ${ringCls}">
         <div class="flex items-center justify-between gap-1 mb-2">
           <div class="min-w-0">
-            <div class="text-xs font-bold text-white truncate">${op.name}</div>
-            <div class="text-[10px] text-slate-400">${!op.alive ? 'ถูกกำจัดแล้ว' : (op.connected ? (op.isBot ? 'บอท AI' : 'ออนไลน์') : 'หลุดการเชื่อมต่อ')}</div>
+            <div class="flex items-center gap-1.5">
+              <div class="text-xs font-extrabold truncate ${op.alive ? 'text-white' : 'text-slate-500 line-through'}">${op.name}</div>
+            </div>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              ${statusBadge}
+              <span class="text-[9px] text-slate-400">${op.alive ? (op.connected ? (op.isBot ? 'บอท AI' : 'ออนไลน์') : 'หลุด') : ''}</span>
+            </div>
           </div>
-          <div class="flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-extrabold shrink-0">
+          <div class="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-extrabold shrink-0 border ${
+            op.alive
+              ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+              : 'bg-slate-800/70 border-slate-700 text-slate-500'
+          }">
             <i data-lucide="coins" class="w-3 h-3"></i> ${op.coins}
           </div>
         </div>
@@ -692,7 +729,10 @@ function renderMyDashboard(me) {
   const isMyTurn = roomState.phase === 'TURN_SELECT' && roomState.currentPlayerId === myPlayerId && me.alive;
   const mustCoup = isMyTurn && me.coins >= 10;
 
-  document.getElementById('myNameLabel').textContent = me.name;
+  const myNameEl = document.getElementById('myNameLabel');
+  myNameEl.textContent = me.name;
+  myNameEl.classList.toggle('line-through', !me.alive);
+  myNameEl.classList.toggle('text-slate-500', !me.alive);
   document.getElementById('myCoins').textContent = me.coins;
   document.getElementById('myDeadTag').classList.toggle('hidden', me.alive);
   document.getElementById('mandatoryCoupBanner').classList.toggle('hidden', !mustCoup);
@@ -780,32 +820,47 @@ function renderScoreboard() {
   if (tag) tag.textContent = `เหลือ ${aliveCount}/${totalCount}`;
 
   const sorted = [...roomState.players].sort((a, b) => {
-    if ((b.wins || 0) !== (a.wins || 0)) return (b.wins || 0) - (a.wins || 0);
     if (a.alive !== b.alive) return a.alive ? -1 : 1;
+    if ((b.wins || 0) !== (a.wins || 0)) return (b.wins || 0) - (a.wins || 0);
     if ((b.eliminations || 0) !== (a.eliminations || 0)) return (b.eliminations || 0) - (a.eliminations || 0);
     return b.coins - a.coins;
   });
 
-  el.innerHTML = sorted.map((p, idx) => `
-    <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border ${
-      p.id === myPlayerId
-        ? 'bg-amber-500/15 border-amber-400/40'
-        : p.alive
-          ? 'bg-slate-900/70 border-white/10'
-          : 'bg-slate-950/50 border-white/5 opacity-60'
-    }">
-      <div class="flex items-center gap-1.5 min-w-0">
-        <span class="text-[11px] font-black w-4 text-center ${idx === 0 ? 'text-amber-300' : 'text-slate-400'}">${idx + 1}</span>
-        <div class="min-w-0">
-          <div class="font-bold text-[11px] text-white truncate">${p.name}</div>
-          <div class="text-[9px] text-slate-400">${p.alive ? 'กำลังสู้' : 'แพ้แล้ว'} • กำจัด ${p.eliminations || 0}</div>
+  el.innerHTML = sorted.map((p, idx) => {
+    const isMe = p.id === myPlayerId;
+    const isCur = roomState.currentPlayerId === p.id && roomState.phase !== 'GAME_OVER' && p.alive;
+    const rowCls = !p.alive
+      ? 'bg-red-950/20 border-red-900/35 border-l-4 border-l-red-700/80 opacity-60'
+      : isCur
+        ? 'bg-amber-500/20 border-amber-400/60 border-l-4 border-l-amber-400 shadow'
+        : isMe
+          ? 'bg-emerald-500/15 border-emerald-400/50 border-l-4 border-l-emerald-400'
+          : 'bg-slate-900/85 border-emerald-500/25 border-l-4 border-l-emerald-400/80';
+
+    const statePill = !p.alive
+      ? '<span class="px-1.5 py-0.2 rounded bg-red-600/30 border border-red-500/40 text-red-300 text-[9px] font-bold">✕ แพ้แล้ว</span>'
+      : isCur
+        ? '<span class="px-1.5 py-0.2 rounded bg-amber-400/25 border border-amber-300/50 text-amber-200 text-[9px] font-bold">⚡ ตาเดิน</span>'
+        : '<span class="px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[9px] font-bold">● ยังอยู่</span>';
+
+    return `
+      <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border transition ${rowCls}">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-[11px] font-black w-4 text-center ${!p.alive ? 'text-slate-600' : idx === 0 ? 'text-amber-300' : 'text-emerald-300'}">${idx + 1}</span>
+          <div class="min-w-0">
+            <div class="font-bold text-[11px] truncate ${p.alive ? 'text-white' : 'text-slate-400 line-through'}">${p.name}</div>
+            <div class="flex items-center gap-1 mt-0.5">
+              ${statePill}
+              <span class="text-[9px] text-slate-400">กำจัด ${p.eliminations || 0}</span>
+            </div>
+          </div>
+        </div>
+        <div class="shrink-0 text-right">
+          <div class="text-xs font-black ${p.alive ? 'text-amber-300' : 'text-slate-500'}">${p.wins || 0} <span class="text-[9px] font-normal opacity-75">ชนะ</span></div>
         </div>
       </div>
-      <div class="shrink-0 text-right">
-        <div class="text-xs font-black text-amber-300">${p.wins || 0} <span class="text-[9px] font-normal text-amber-200/75">ชนะ</span></div>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 function renderModals(me, isHost) {
